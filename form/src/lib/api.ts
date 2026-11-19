@@ -32,41 +32,69 @@ export async function arquivoParaAnexo(tipoDocumento: string, file: File): Promi
   };
 }
 
+export interface AnexoEnviado {
+  tipo_documento: string;
+  nome_arquivo: string;
+}
+
 export interface RespostaCadastro {
   ok: boolean;
+  parcial?: boolean;
   protocolo?: string;
   mensagem?: string;
   erro?: string;
   campos?: string[];
+  anexos_enviados?: AnexoEnviado[];
   _status?: number;
 }
 
-export async function enviarCadastro(
-  entidade: Entidade,
-  anexos: AnexoPayload[]
-): Promise<RespostaCadastro> {
+/** Credencial de edição: protocolo + e-mail do cadastro já salvo. */
+export interface Acesso {
+  protocolo: string;
+  email: string;
+}
+
+export type CadastroSalvo = Record<string, unknown> & { anexos_enviados?: AnexoEnviado[] };
+
+export interface RespostaCarregar {
+  ok: boolean;
+  protocolo?: string;
+  cadastro?: CadastroSalvo;
+  erro?: string;
+}
+
+async function postar<T>(payload: Record<string, unknown>, acaoRecaptcha: string): Promise<T> {
   if (!API_URL) throw new Error('VITE_API_URL não configurado');
-
-  const recaptcha_token = await executarRecaptcha('cadastro_entidade');
-
-  const payload = {
-    ...entidade,
-    anexos,
-    origin: window.location.origin,
-    recaptcha_token
-  };
-
+  const recaptcha_token = await executarRecaptcha(acaoRecaptcha);
   // text/plain evita preflight CORS — Apps Script aceita JSON cru.
   const r = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, origin: window.location.origin, recaptcha_token }),
     redirect: 'follow'
   });
   const txt = await r.text();
   try {
-    return JSON.parse(txt) as RespostaCadastro;
+    return JSON.parse(txt) as T;
   } catch {
-    return { ok: false, erro: 'resposta inválida do servidor' };
+    return { ok: false, erro: 'resposta inválida do servidor' } as T;
   }
+}
+
+export function enviarCadastro(
+  entidade: Partial<Entidade>,
+  anexos: AnexoPayload[],
+  opcoes: { parcial: boolean; acesso: Acesso | null }
+): Promise<RespostaCadastro> {
+  return postar<RespostaCadastro>({
+    ...entidade,
+    anexos,
+    parcial: opcoes.parcial,
+    protocolo: opcoes.acesso?.protocolo,
+    email_acesso: opcoes.acesso?.email
+  }, 'cadastro_entidade');
+}
+
+export function carregarCadastro(acesso: Acesso): Promise<RespostaCarregar> {
+  return postar<RespostaCarregar>({ acao: 'carregar', ...acesso }, 'carregar_cadastro');
 }

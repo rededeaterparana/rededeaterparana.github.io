@@ -8,7 +8,6 @@
 function doPost(e) {
   try {
     var corpo = parseCorpo(e);
-
     var ipHash = hashIP(corpo._ip || '');
 
     // 1. Origem
@@ -22,139 +21,213 @@ function doPost(e) {
       return resposta(400, { erro: 'requisição inválida' });
     }
 
-    // 3. reCAPTCHA v3
-    var captcha = verificarRecaptcha(corpo.recaptcha_token, 'cadastro_entidade');
-    if (!captcha.ok) {
-      return resposta(403, { erro: 'verificação anti-bot falhou', score: captcha.score });
-    }
-
-    // 4. Validações de campos obrigatórios
-    var faltando = exigirCampos(corpo, [
-      'cnpj','razao_social','nome_fantasia','data_constituicao',
-      'logradouro','numero','bairro','cep','municipio','uf','email',
-      'responsavel_nome','responsavel_cpf','tipo_entidade','consentimento_lgpd'
-    ]);
-    if (faltando.length) return resposta(400, { erro: 'campos obrigatórios faltando', campos: faltando });
-    if (!corpo.consentimento_lgpd) return resposta(400, { erro: 'consentimento LGPD obrigatório' });
-
-    if (!validarCNPJ(corpo.cnpj)) return resposta(400, { erro: 'CNPJ inválido' });
-    if (!validarCPF(corpo.responsavel_cpf)) return resposta(400, { erro: 'CPF do responsável inválido' });
-    if (!validarEmail(corpo.email)) return resposta(400, { erro: 'e-mail inválido' });
-    if (!validarUF(corpo.uf)) return resposta(400, { erro: 'UF inválida' });
-    if (!validarCEP(corpo.cep)) return resposta(400, { erro: 'CEP inválido' });
-
-    // Validação das listas (CPFs da equipe)
-    if (Array.isArray(corpo.equipe)) {
-      for (var i = 0; i < corpo.equipe.length; i++) {
-        if (corpo.equipe[i].cpf && !validarCPF(corpo.equipe[i].cpf)) {
-          return resposta(400, { erro: 'CPF inválido em equipe técnica', indice: i });
-        }
-      }
-    }
-
-    // 5. Rate limit por CNPJ e por IP
-    var chaveCNPJ = 'rl:cnpj:' + corpo.cnpj.replace(/\D/g, '');
-    if (!checarRateLimit(chaveCNPJ, 1, LIMITS.RATE_PER_CNPJ_SECONDS)) {
-      return resposta(429, { erro: 'aguarde antes de reenviar este CNPJ' });
-    }
-    // Só aplica o limite por IP quando há IP real. O Apps Script não expõe o IP
-    // do cliente e o frontend não o envia, então hashIP('') seria constante —
-    // sem este guard, o limite viraria um teto GLOBAL de RATE_PER_IP_HOURLY
-    // envios/hora para toda a rede. Defesa anti-abuso fica com per-CNPJ +
-    // reCAPTCHA + honeypot.
-    if (corpo._ip) {
-      var chaveIP = 'rl:ip:' + ipHash;
-      if (!checarRateLimit(chaveIP, LIMITS.RATE_PER_IP_HOURLY, 3600)) {
-        return resposta(429, { erro: 'limite de envios por hora atingido' });
-      }
-    }
-
-    // 6. Anexos — soma e limite total
-    var anexos = Array.isArray(corpo.anexos) ? corpo.anexos : [];
-    var totalBytes = 0;
-    for (var j = 0; j < anexos.length; j++) {
-      var b = anexos[j].base64 || '';
-      // base64 → bytes ≈ length * 3/4
-      totalBytes += Math.floor(b.length * 3 / 4);
-    }
-    if (totalBytes > LIMITS.MAX_TOTAL_BYTES) {
-      return resposta(413, { erro: 'tamanho total dos anexos excede o limite' });
-    }
-
-    // 7. Lock para serializar escritas concorrentes
-    var lock = LockService.getScriptLock();
-    try { lock.waitLock(15000); } catch (e) {
-      return resposta(503, { erro: 'sistema ocupado, tente novamente em instantes' });
-    }
-    try {
-      var ss = abrirPlanilha();
-      var protocolo = 'ATER-' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyyMMdd-HHmmss') + '-' +
-                      String(corpo.cnpj).replace(/\D/g, '').slice(-4);
-
-      // 8. Salva anexos antes de gravar na planilha (fail-fast em arquivos suspeitos).
-      var pasta = pastaDoCNPJ(corpo.cnpj, corpo.razao_social);
-      var anexosSalvos = [];
-      for (var k = 0; k < anexos.length; k++) {
-        anexosSalvos.push(salvarAnexo(pasta, anexos[k]));
-      }
-
-      // 9. Upsert entidade
-      var registro = {
-        cnpj: String(corpo.cnpj).replace(/\D/g, ''),
-        razao_social: corpo.razao_social,
-        nome_fantasia: corpo.nome_fantasia,
-        inscricao_estadual: corpo.inscricao_estadual || 'ISENTA',
-        data_constituicao: corpo.data_constituicao,
-        logradouro: corpo.logradouro,
-        numero: corpo.numero,
-        complemento: corpo.complemento || '',
-        bairro: corpo.bairro,
-        cep: String(corpo.cep).replace(/\D/g, ''),
-        municipio: corpo.municipio,
-        uf: String(corpo.uf).toUpperCase(),
-        tipo_endereco: corpo.tipo_endereco || 'Comercial',
-        email: corpo.email,
-        site: corpo.site || '',
-        responsavel_nome: corpo.responsavel_nome,
-        responsavel_cpf: String(corpo.responsavel_cpf).replace(/\D/g, ''),
-        responsavel_telefone: corpo.responsavel_telefone || '',
-        contato2_nome: corpo.contato2_nome || '',
-        contato2_cpf: corpo.contato2_cpf ? String(corpo.contato2_cpf).replace(/\D/g, '') : '',
-        tipo_entidade: corpo.tipo_entidade,
-        protocolo: protocolo,
-        status: 'pendente_revisao'
-      };
-      upsertEntidade(ss, registro);
-
-      // 10. Replace nas filhas
-      replaceFilhas(ss, 'telefones', registro.cnpj, corpo.telefones || []);
-      replaceFilhas(ss, 'area_atuacao', registro.cnpj, corpo.area_atuacao || []);
-      replaceFilhas(ss, 'equipe', registro.cnpj, corpo.equipe || []);
-      replaceFilhas(ss, 'imoveis', registro.cnpj, corpo.imoveis || []);
-      replaceFilhas(ss, 'veiculos', registro.cnpj, corpo.veiculos || []);
-      replaceFilhas(ss, 'eq_informatica', registro.cnpj, corpo.eq_informatica || []);
-      replaceFilhas(ss, 'eq_rede', registro.cnpj, corpo.eq_rede || []);
-      replaceFilhas(ss, 'eq_extensionista', registro.cnpj, corpo.eq_extensionista || []);
-      replaceFilhas(ss, 'anexos', registro.cnpj, anexosSalvos);
-
-      registrarLogSeguro(ipHash, corpo.origin, 'cadastro_ok', mascararCNPJ(registro.cnpj), protocolo);
-
-      // Invalida cache do GET para refletir a nova entidade rapidamente.
-      try { CacheService.getScriptCache().remove('publico:listar'); } catch (e) {}
-
-      return resposta(200, {
-        ok: true,
-        protocolo: protocolo,
-        mensagem: 'Cadastro recebido. Está em análise pela equipe.'
-      });
-    } finally {
-      lock.releaseLock();
-    }
+    if (corpo.acao === 'carregar') return carregarCadastro(corpo, ipHash);
+    return salvarCadastro(corpo, ipHash);
   } catch (err) {
     // Não vazar mensagens internas para o cliente.
     try { console.error(err && err.stack || err); } catch (e) {}
     return resposta(500, { erro: 'falha interna ao processar o cadastro' });
   }
+}
+
+/**
+ * Devolve o cadastro completo (inclusive CPFs) para quem prova posse do
+ * protocolo + e-mail cadastrado. Rate limit por protocolo contra força bruta.
+ */
+function carregarCadastro(corpo, ipHash) {
+  var captcha = verificarRecaptcha(corpo.recaptcha_token, 'carregar_cadastro');
+  if (!captcha.ok) return resposta(403, { erro: 'verificação anti-bot falhou' });
+
+  var protocolo = String(corpo.protocolo || '').trim().toUpperCase();
+  var email = normalizarEmail(corpo.email);
+  if (!protocoloValido(protocolo) || !email) {
+    return resposta(400, { erro: 'informe um protocolo válido e o e-mail' });
+  }
+  if (!checarRateLimit('rl:carregar:' + protocolo, LIMITS.CARREGAR_POR_HORA, 3600)) {
+    return resposta(429, { erro: 'muitas tentativas, tente novamente mais tarde' });
+  }
+
+  var ss = abrirPlanilha();
+  var dados = lerCadastroPorProtocolo(ss, protocolo, email);
+  if (!dados) {
+    registrarLogSeguro(ipHash, corpo.origin, 'carregar_negado', '', protocolo);
+    return resposta(404, { erro: 'protocolo ou e-mail não conferem' });
+  }
+  registrarLogSeguro(ipHash, corpo.origin, 'carregar_ok', mascararCNPJ(dados.cnpj), protocolo);
+  return resposta(200, { ok: true, protocolo: protocolo, cadastro: dados });
+}
+
+function salvarCadastro(corpo, ipHash) {
+  var parcial = corpo.parcial === true;
+
+  // 3. reCAPTCHA v3
+  var captcha = verificarRecaptcha(corpo.recaptcha_token, 'cadastro_entidade');
+  if (!captcha.ok) {
+    return resposta(403, { erro: 'verificação anti-bot falhou', score: captcha.score });
+  }
+
+  // 4. Validações. Rascunho exige só a chave (CNPJ) e o e-mail de acesso;
+  //    o que vier preenchido é validado do mesmo jeito.
+  var obrigatorios = parcial
+    ? ['cnpj', 'email', 'consentimento_lgpd']
+    : ['cnpj','razao_social','nome_fantasia','data_constituicao',
+       'logradouro','numero','bairro','cep','municipio','uf','email',
+       'responsavel_nome','responsavel_cpf','tipo_entidade','consentimento_lgpd'];
+  var faltando = exigirCampos(corpo, obrigatorios);
+  if (faltando.length) return resposta(400, { erro: 'campos obrigatórios faltando', campos: faltando });
+  if (!corpo.consentimento_lgpd) return resposta(400, { erro: 'consentimento LGPD obrigatório' });
+
+  if (!validarCNPJ(corpo.cnpj)) return resposta(400, { erro: 'CNPJ inválido' });
+  if (!validarEmail(corpo.email)) return resposta(400, { erro: 'e-mail inválido' });
+  if (corpo.responsavel_cpf && !validarCPF(corpo.responsavel_cpf)) return resposta(400, { erro: 'CPF do responsável inválido' });
+  if (corpo.uf && !validarUF(corpo.uf)) return resposta(400, { erro: 'UF inválida' });
+  if (corpo.cep && !validarCEP(corpo.cep)) return resposta(400, { erro: 'CEP inválido' });
+
+  if (Array.isArray(corpo.equipe)) {
+    for (var i = 0; i < corpo.equipe.length; i++) {
+      if (corpo.equipe[i].cpf && !validarCPF(corpo.equipe[i].cpf)) {
+        return resposta(400, { erro: 'CPF inválido em equipe técnica', indice: i });
+      }
+    }
+  }
+
+  // 5. Rate limit por CNPJ e por IP
+  var cnpjLimpo = String(corpo.cnpj).replace(/\D/g, '');
+  if (!checarRateLimit('rl:cnpj:' + cnpjLimpo, 1, LIMITS.RATE_PER_CNPJ_SECONDS)) {
+    return resposta(429, { erro: 'aguarde um minuto antes de salvar de novo' });
+  }
+  // Só aplica o limite por IP quando há IP real. O Apps Script não expõe o IP
+  // do cliente e o frontend não o envia, então hashIP('') seria constante —
+  // sem este guard, o limite viraria um teto GLOBAL para toda a rede.
+  if (corpo._ip) {
+    if (!checarRateLimit('rl:ip:' + ipHash, LIMITS.RATE_PER_IP_HOURLY, 3600)) {
+      return resposta(429, { erro: 'limite de envios por hora atingido' });
+    }
+  }
+
+  // 6. Anexos — soma e limite total
+  var anexos = Array.isArray(corpo.anexos) ? corpo.anexos : [];
+  var totalBytes = 0;
+  for (var j = 0; j < anexos.length; j++) {
+    totalBytes += Math.floor((anexos[j].base64 || '').length * 3 / 4);
+  }
+  if (totalBytes > LIMITS.MAX_TOTAL_BYTES) {
+    return resposta(413, { erro: 'tamanho total dos anexos excede o limite' });
+  }
+
+  // 7. Lock para serializar escritas concorrentes
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(15000); } catch (e) {
+    return resposta(503, { erro: 'sistema ocupado, tente novamente em instantes' });
+  }
+  try {
+    var ss = abrirPlanilha();
+
+    // CNPJ já cadastrado: só sobrescreve quem apresenta o protocolo e o
+    // e-mail daquele cadastro. Sem isso qualquer um apagaria dados alheios.
+    var existente = buscarEntidade(ss, cnpjLimpo);
+    var protocolo;
+    if (existente) {
+      var protoInformado = String(corpo.protocolo || '').trim().toUpperCase();
+      var emailAcesso = normalizarEmail(corpo.email_acesso || corpo.email);
+      if (!protocoloValido(protoInformado) ||
+          protoInformado !== String(existente.protocolo).toUpperCase() ||
+          emailAcesso !== normalizarEmail(existente.email)) {
+        registrarLogSeguro(ipHash, corpo.origin, 'salvar_negado', mascararCNPJ(cnpjLimpo), protoInformado);
+        return resposta(409, {
+          erro: 'CNPJ já cadastrado. Use "Continuar cadastro" com o protocolo e o e-mail informados no primeiro envio.'
+        });
+      }
+      // Cadastro já enviado não volta a rascunho (sumiria do painel).
+      if (parcial && existente.status && existente.status !== 'rascunho') {
+        return resposta(409, {
+          erro: 'Este cadastro já foi enviado. Para atualizá-lo, preencha os campos obrigatórios e use "Enviar cadastro".'
+        });
+      }
+      protocolo = existente.protocolo;
+    } else {
+      protocolo = gerarProtocolo();
+    }
+
+    // 8. Salva anexos antes de gravar na planilha (fail-fast em arquivos suspeitos).
+    var pasta = pastaDoCNPJ(cnpjLimpo, corpo.razao_social);
+    var anexosSalvos = [];
+    for (var k = 0; k < anexos.length; k++) {
+      anexosSalvos.push(salvarAnexo(pasta, anexos[k]));
+    }
+
+    // 9. Upsert entidade
+    var registro = {
+      cnpj: cnpjLimpo,
+      razao_social: corpo.razao_social || '',
+      nome_fantasia: corpo.nome_fantasia || '',
+      inscricao_estadual: corpo.inscricao_estadual || 'ISENTA',
+      data_constituicao: corpo.data_constituicao || '',
+      logradouro: corpo.logradouro || '',
+      numero: corpo.numero || '',
+      complemento: corpo.complemento || '',
+      bairro: corpo.bairro || '',
+      cep: String(corpo.cep || '').replace(/\D/g, ''),
+      municipio: corpo.municipio || '',
+      uf: String(corpo.uf || '').toUpperCase(),
+      tipo_endereco: corpo.tipo_endereco || 'Comercial',
+      email: String(corpo.email).trim(),
+      site: corpo.site || '',
+      responsavel_nome: corpo.responsavel_nome || '',
+      responsavel_cpf: String(corpo.responsavel_cpf || '').replace(/\D/g, ''),
+      responsavel_telefone: corpo.responsavel_telefone || '',
+      contato2_nome: corpo.contato2_nome || '',
+      contato2_cpf: String(corpo.contato2_cpf || '').replace(/\D/g, ''),
+      tipo_entidade: corpo.tipo_entidade || '',
+      protocolo: protocolo,
+      status: parcial ? 'rascunho' : 'pendente_revisao'
+    };
+    upsertEntidade(ss, registro);
+
+    // 10. Replace nas filhas (o formulário sempre manda a lista inteira)
+    var filhas = ['telefones','area_atuacao','equipe','imoveis','veiculos',
+                  'eq_informatica','eq_rede','eq_extensionista'];
+    filhas.forEach(function (aba) {
+      replaceFilhas(ss, aba, cnpjLimpo, Array.isArray(corpo[aba]) ? corpo[aba] : []);
+    });
+    // Anexos: o novo de um tipo substitui o antigo; os demais são mantidos.
+    mesclarAnexos(ss, cnpjLimpo, anexosSalvos);
+
+    registrarLogSeguro(ipHash, corpo.origin, parcial ? 'rascunho_ok' : 'cadastro_ok',
+                       mascararCNPJ(cnpjLimpo), protocolo);
+    try { CacheService.getScriptCache().remove('publico:listar'); } catch (e) {}
+
+    return resposta(200, {
+      ok: true,
+      parcial: parcial,
+      protocolo: protocolo,
+      anexos_enviados: tiposDeAnexo(ss, cnpjLimpo),
+      mensagem: parcial
+        ? 'Rascunho salvo. Use o protocolo e o e-mail institucional para continuar o preenchimento.'
+        : 'Cadastro recebido. Está em análise pela equipe.'
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Protocolo com parte aleatória: junto com o e-mail, é a credencial de edição. */
+function gerarProtocolo() {
+  var data = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyyMMdd');
+  var aleatorio = Utilities.getUuid().replace(/-/g, '').substring(0, 8).toUpperCase();
+  return 'ATER-' + data + '-' + aleatorio;
+}
+
+/**
+ * Só o formato novo vale como credencial. O antigo (data-hora + 4 dígitos do
+ * CNPJ) é dedutível do criado_em público e do CNPJ mascarado.
+ */
+function protocoloValido(p) {
+  return /^ATER-\d{8}-[0-9A-F]{8}$/.test(p);
+}
+
+function normalizarEmail(email) {
+  return String(email || '').trim().toLowerCase();
 }
 
 function doGet(e) {

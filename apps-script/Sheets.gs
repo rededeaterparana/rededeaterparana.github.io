@@ -53,9 +53,10 @@ function upsertEntidade(ss, registro) {
   var cnpjCol = SCHEMA.entidades.indexOf('cnpj');
   var linhaExistente = -1;
   for (var i = 1; i < dados.length; i++) {
-    if (String(dados[i][cnpjCol]) === String(registro.cnpj)) { linhaExistente = i + 1; break; }
+    if (padDigitos(dados[i][cnpjCol], 14) === String(registro.cnpj)) { linhaExistente = i + 1; break; }
   }
   if (linhaExistente > 0) {
+    registro.criado_em = dados[linhaExistente - 1][SCHEMA.entidades.indexOf('criado_em')];
     registro.atualizado_em = new Date();
     aba.getRange(linhaExistente, 1, 1, SCHEMA.entidades.length)
        .setValues([montarLinha('entidades', registro)]);
@@ -75,7 +76,7 @@ function replaceFilhas(ss, nomeAba, cnpj, registros) {
 
   // Apaga linhas existentes do CNPJ (de baixo p/ cima p/ não bagunçar índices).
   for (var i = dados.length - 1; i >= 1; i--) {
-    if (String(dados[i][cnpjCol]) === String(cnpj)) aba.deleteRow(i + 1);
+    if (padDigitos(dados[i][cnpjCol], 14) === String(cnpj)) aba.deleteRow(i + 1);
   }
   if (!registros || !registros.length) return;
   var linhas = registros.map(function (r) {
@@ -84,6 +85,98 @@ function replaceFilhas(ss, nomeAba, cnpj, registros) {
   });
   aba.getRange(aba.getLastRow() + 1, 1, linhas.length, SCHEMA[nomeAba].length)
      .setValues(linhas);
+}
+
+/** Linha da entidade como objeto { coluna: valor }, ou null. */
+function buscarEntidade(ss, cnpj) {
+  var dados = abaPorNome(ss, 'entidades').getDataRange().getValues();
+  var cols = SCHEMA.entidades;
+  var c = cols.indexOf('cnpj');
+  for (var i = 1; i < dados.length; i++) {
+    if (padDigitos(dados[i][c], 14) === cnpj) return linhaParaObjeto(cols, dados[i], ss);
+  }
+  return null;
+}
+
+/**
+ * Cadastro completo (entidade + filhas) para quem tem protocolo + e-mail.
+ * Tudo volta como texto, exceto ano/quantidade: a planilha converte "041"
+ * em 41 e "2020-01-01" em Date, então normalizamos aqui.
+ */
+function lerCadastroPorProtocolo(ss, protocolo, email) {
+  var dados = abaPorNome(ss, 'entidades').getDataRange().getValues();
+  var cols = SCHEMA.entidades;
+  var cP = cols.indexOf('protocolo'), cE = cols.indexOf('email');
+  var ent = null;
+  for (var i = 1; i < dados.length; i++) {
+    if (String(dados[i][cP]).toUpperCase() === protocolo &&
+        normalizarEmail(dados[i][cE]) === email) { ent = linhaParaObjeto(cols, dados[i], ss); break; }
+  }
+  if (!ent) return null;
+
+  ent.cnpj = padDigitos(ent.cnpj, 14);
+  ent.cep = ent.cep ? padDigitos(ent.cep, 8) : '';
+  ent.responsavel_cpf = ent.responsavel_cpf ? padDigitos(ent.responsavel_cpf, 11) : '';
+  ent.contato2_cpf = ent.contato2_cpf ? padDigitos(ent.contato2_cpf, 11) : '';
+  ['criado_em', 'atualizado_em', 'protocolo'].forEach(function (k) { delete ent[k]; });
+
+  ['telefones','area_atuacao','equipe','imoveis','veiculos',
+   'eq_informatica','eq_rede','eq_extensionista'].forEach(function (aba) {
+    ent[aba] = filhasDoCNPJ(ss, aba, ent.cnpj).map(function (r) {
+      delete r.cnpj;
+      if (aba === 'equipe' && r.cpf) r.cpf = padDigitos(r.cpf, 11);
+      if (aba === 'telefones' && r.ddd) r.ddd = padDigitos(r.ddd, 2);
+      if ('ano' in r) { r.ano = Number(r.ano) || null; r.quantidade = Number(r.quantidade) || null; }
+      return r;
+    });
+  });
+  ent.anexos_enviados = tiposDeAnexo(ss, ent.cnpj);
+  return ent;
+}
+
+function filhasDoCNPJ(ss, nomeAba, cnpj) {
+  var dados = abaPorNome(ss, nomeAba).getDataRange().getValues();
+  var cols = SCHEMA[nomeAba];
+  var c = cols.indexOf('cnpj');
+  var lista = [];
+  for (var i = 1; i < dados.length; i++) {
+    if (padDigitos(dados[i][c], 14) === cnpj) lista.push(linhaParaObjeto(cols, dados[i], ss));
+  }
+  return lista;
+}
+
+/** Anexos novos substituem os antigos do mesmo tipo; os outros ficam. */
+function mesclarAnexos(ss, cnpj, novos) {
+  if (!novos.length) return;
+  var tiposNovos = novos.map(function (a) { return a.tipo_documento; });
+  var mantidos = filhasDoCNPJ(ss, 'anexos', cnpj).filter(function (a) {
+    return tiposNovos.indexOf(a.tipo_documento) < 0;
+  });
+  replaceFilhas(ss, 'anexos', cnpj, mantidos.concat(novos));
+}
+
+function tiposDeAnexo(ss, cnpj) {
+  return filhasDoCNPJ(ss, 'anexos', cnpj).map(function (a) {
+    return { tipo_documento: a.tipo_documento, nome_arquivo: a.nome_arquivo };
+  });
+}
+
+function linhaParaObjeto(cols, linha, ss) {
+  var fuso = ss.getSpreadsheetTimeZone();
+  var o = {};
+  cols.forEach(function (c, i) {
+    var v = linha[i];
+    o[c] = v instanceof Date
+      ? Utilities.formatDate(v, fuso, 'yyyy-MM-dd')
+      : (v === null || v === undefined ? '' : String(v));
+  });
+  return o;
+}
+
+function padDigitos(v, n) {
+  var s = String(v === null || v === undefined ? '' : v).replace(/\D/g, '');
+  while (s.length < n) s = '0' + s;
+  return s;
 }
 
 function registrarLog(ss, registro) {
@@ -126,7 +219,8 @@ function lerAgregadoPublico() {
   for (var i = 1; i < entidades.length; i++) {
     var row = entidades[i];
     if (!row[idx(headersEnt, 'cnpj')]) continue;
-    if (row[idx(headersEnt, 'status')] && row[idx(headersEnt, 'status')] === 'rejeitado') continue;
+    var status = row[idx(headersEnt, 'status')];
+    if (status === 'rejeitado' || status === 'rascunho') continue;
     var cnpj = String(row[idx(headersEnt, 'cnpj')]);
     resultado.push({
       cnpj_mascarado: mascararCNPJ(cnpj),

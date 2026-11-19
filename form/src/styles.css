@@ -282,6 +282,24 @@ button.remover:hover:not(:disabled) { background: var(--erro-fundo); box-shadow:
 .aviso-lgpd label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
 .aviso-lgpd input[type=checkbox] { width: auto; margin-top: 4px; accent-color: var(--terra-700); }
 
+/* Tutorial (dialog nativo) */
+dialog.tutorial {
+  max-width: 620px; width: calc(100% - 32px); max-height: calc(100vh - 32px);
+  border: 1px solid var(--borda-forte); border-radius: var(--raio);
+  background: var(--superficie); color: var(--tinta);
+  padding: 24px 28px; box-shadow: 0 12px 40px rgba(35, 41, 32, 0.25);
+}
+dialog.tutorial::backdrop { background: rgba(43, 33, 20, 0.55); }
+dialog.tutorial h2 { margin-top: 4px; }
+.tutorial-passos { padding-left: 20px; line-height: 1.5; }
+.tutorial-passos li { margin-bottom: 10px; }
+.tutorial-rodape {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  justify-content: space-between; margin-top: 16px;
+}
+.tutorial-rodape label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+.tutorial-rodape input[type=checkbox] { width: auto; accent-color: var(--terra-700); }
+
 .barra-acoes { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
 
 .dica { font-size: 0.85rem; color: var(--tinta-suave); margin-top: 0; }

@@ -6,9 +6,12 @@ import { Field } from './components/Field';
 import { ListaRepetivel } from './components/ListaRepetivel';
 import { UploadAnexos, TipoDocumento } from './components/UploadAnexos';
 import { SeletorMunicipio } from './components/SeletorMunicipio';
-import { formatarCNPJ, limparCNPJ } from './lib/cnpj';
+import { Tutorial, tutorialJaVisto } from './components/Tutorial';
+import { formatarCNPJ, limparCNPJ, validarCNPJ } from './lib/cnpj';
 import { buscarCEP, formatarCEP } from './lib/cep';
-import { enviarCadastro, AnexoPayload, RespostaCadastro } from './lib/api';
+import {
+  enviarCadastro, carregarCadastro, AnexoPayload, AnexoEnviado, RespostaCadastro, Acesso, CadastroSalvo
+} from './lib/api';
 
 const ROTULOS: Record<string, string> = {
   cnpj: 'CNPJ', razao_social: 'razão social', nome_fantasia: 'nome fantasia',
@@ -39,6 +42,24 @@ const TIPOS_ANEXO: TipoDocumento[] = [
   { chave: 'relacao_associados', rotulo: 'Relação de associados (quando aplicável)', obrigatorio: false }
 ];
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Converte o que o servidor devolve (texto) para os valores do formulário. */
+function cadastroParaFormulario(c: CadastroSalvo): EntidadeInput {
+  const { anexos_enviados: _ignorado, ...campos } = c;
+  const lista = (k: string) => (Array.isArray(campos[k]) ? campos[k] as unknown[] : []);
+  const telefones = lista('telefones');
+  return {
+    ...(valoresPadrao as EntidadeInput),
+    ...(campos as Partial<EntidadeInput>),
+    cnpj: formatarCNPJ(String(campos.cnpj || '')),
+    cep: formatarCEP(String(campos.cep || '')),
+    telefones: (telefones.length ? telefones : valoresPadrao.telefones) as EntidadeInput['telefones'],
+    consentimento_lgpd: false as unknown as true,
+    website_url: ''
+  };
+}
+
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 export function App() {
@@ -50,31 +71,85 @@ export function App() {
   const [anexos, setAnexos] = useState<AnexoPayload[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState<RespostaCadastro | null>(null);
+  // Preenchido depois de carregar ou salvar um rascunho: autoriza a atualização.
+  const [acesso, setAcesso] = useState<Acesso | null>(null);
+  const [anexosServidor, setAnexosServidor] = useState<AnexoEnviado[]>([]);
+  // Remonta o upload ao trocar de cadastro, limpando arquivos já selecionados.
+  const [chaveUpload, setChaveUpload] = useState(0);
+  const [tutorialAberto, setTutorialAberto] = useState(() => !tutorialJaVisto());
 
-  async function aoEnviar(dados: Entidade) {
-    const obrigatorios = TIPOS_ANEXO.filter((t) => t.obrigatorio).map((t) => t.chave);
-    const entreguesObrigatorios = obrigatorios.every(
-      (k) => anexos.some((a) => a.tipo_documento === k)
-    );
-    if (!entreguesObrigatorios) {
-      setResultado({ ok: false, erro: 'envie todos os documentos obrigatórios' });
-      return;
-    }
+  async function salvar(dados: Partial<Entidade>, parcial: boolean) {
     setEnviando(true);
     setResultado(null);
     try {
       const r = await enviarCadastro({
         ...dados,
-        cnpj: limparCNPJ(dados.cnpj),
-        cep: dados.cep.replace(/\D/g, '')
-      }, anexos);
+        cnpj: limparCNPJ(dados.cnpj || ''),
+        cep: (dados.cep || '').replace(/\D/g, '')
+      }, anexos, { parcial, acesso });
       setResultado(r);
-      if (r.ok) metodos.reset(valoresPadrao as EntidadeInput);
+      if (!r.ok) return;
+      if (parcial) {
+        setAcesso({ protocolo: r.protocolo || '', email: dados.email || '' });
+        setAnexosServidor(r.anexos_enviados || []);
+        // Arquivos já gravados não devem subir de novo no próximo salvamento.
+        setChaveUpload((n) => n + 1);
+      } else {
+        metodos.reset(valoresPadrao as EntidadeInput);
+        setAcesso(null);
+        setAnexosServidor([]);
+        setChaveUpload((n) => n + 1);
+      }
     } catch (e) {
       setResultado({ ok: false, erro: (e as Error).message });
     } finally {
       setEnviando(false);
     }
+  }
+
+  /** Rascunho: só CNPJ, e-mail e LGPD são exigidos; o resto pode ficar em branco. */
+  function aoSalvarRascunho() {
+    const v = metodos.getValues();
+    metodos.clearErrors();
+    const faltas: string[] = [];
+    if (!validarCNPJ(v.cnpj || '')) {
+      metodos.setError('cnpj', { message: 'informe um CNPJ válido para salvar' });
+      faltas.push('CNPJ');
+    }
+    if (!EMAIL_RE.test(v.email || '')) {
+      metodos.setError('email', { message: 'informe o e-mail institucional para salvar' });
+      faltas.push('e-mail');
+    }
+    if (!v.consentimento_lgpd) {
+      metodos.setError('consentimento_lgpd', { message: 'é necessário aceitar o termo LGPD' });
+      faltas.push('consentimento LGPD');
+    }
+    if (faltas.length) {
+      setResultado({ ok: false, erro: `Para salvar o rascunho preencha: ${faltas.join(', ')}.` });
+      return;
+    }
+    salvar(v as Partial<Entidade>, true);
+  }
+
+  function aoCarregar(c: CadastroSalvo, novoAcesso: Acesso) {
+    metodos.reset(cadastroParaFormulario(c));
+    setAcesso(novoAcesso);
+    setAnexosServidor(c.anexos_enviados || []);
+    setChaveUpload((n) => n + 1);
+    setResultado(null);
+  }
+
+  async function aoEnviar(dados: Entidade) {
+    const obrigatorios = TIPOS_ANEXO.filter((t) => t.obrigatorio).map((t) => t.chave);
+    const entreguesObrigatorios = obrigatorios.every(
+      (k) => anexos.some((a) => a.tipo_documento === k) ||
+             anexosServidor.some((a) => a.tipo_documento === k)
+    );
+    if (!entreguesObrigatorios) {
+      setResultado({ ok: false, erro: 'envie todos os documentos obrigatórios' });
+      return;
+    }
+    await salvar(dados, false);
   }
 
   function aoErroValidacao(errs: FieldErrors<EntidadeInput>) {
@@ -116,18 +191,29 @@ export function App() {
           <h1>Adesão à Rede Paranaense de ATER</h1>
           <p>
             Preencha os dados da entidade prestadora de ATER e anexe a documentação
-            institucional. Os campos marcados com * são obrigatórios; o cadastro gera
-            um protocolo de acompanhamento ao final.
+            institucional. Os campos marcados com * são obrigatórios para o envio final.
+            Se não tiver tudo agora, use <strong>Salvar rascunho</strong>: você recebe um
+            protocolo e, com ele e o e-mail institucional, continua o preenchimento depois.
           </p>
+          <button type="button" className="secundario" onClick={() => setTutorialAberto(true)}>
+            Como funciona
+          </button>
         </header>
+
+        <Tutorial aberto={tutorialAberto} aoFechar={() => setTutorialAberto(false)} />
+
+        <ContinuarCadastro acesso={acesso} aoCarregar={aoCarregar} />
 
         <AvisoLGPD />
 
         {resultado?.ok && (
           <div className="resultado-ok">
-            <strong>Cadastro recebido!</strong>
+            <strong>{resultado.parcial ? 'Rascunho salvo!' : 'Cadastro recebido!'}</strong>
             <div>Protocolo: <code>{resultado.protocolo}</code></div>
             <div>{resultado.mensagem}</div>
+            {resultado.parcial && (
+              <div>Anote o protocolo: ele não é enviado por e-mail.</div>
+            )}
           </div>
         )}
         {resultado && !resultado.ok && (
@@ -146,7 +232,7 @@ export function App() {
             {...metodos.register('website_url')}
           />
 
-          <PessoaJuridica />
+          <PessoaJuridica cnpjTravado={Boolean(acesso)} />
           <Endereco />
           <Contatos />
           <Telefones />
@@ -156,10 +242,16 @@ export function App() {
 
           <section className="cartao">
             <h2>Documentos (anexos)</h2>
-            <UploadAnexos tipos={TIPOS_ANEXO} onChange={setAnexos} />
+            <UploadAnexos
+              key={chaveUpload} tipos={TIPOS_ANEXO}
+              onChange={setAnexos} enviados={anexosServidor}
+            />
           </section>
 
           <div className="barra-acoes">
+            <button type="button" className="secundario" disabled={enviando} onClick={aoSalvarRascunho}>
+              {enviando ? 'Salvando...' : 'Salvar rascunho'}
+            </button>
             <button type="submit" disabled={enviando}>
               {enviando ? 'Enviando...' : 'Enviar cadastro'}
             </button>
@@ -167,6 +259,65 @@ export function App() {
         </form>
       </main>
     </FormProvider>
+  );
+}
+
+function ContinuarCadastro({ acesso, aoCarregar }: {
+  acesso: Acesso | null;
+  aoCarregar: (c: CadastroSalvo, a: Acesso) => void;
+}) {
+  const [protocolo, setProtocolo] = useState('');
+  const [email, setEmail] = useState('');
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  if (acesso) {
+    return (
+      <div className="resultado-ok">
+        Editando o cadastro do protocolo <code>{acesso.protocolo}</code>.
+        As alterações só ficam gravadas ao salvar o rascunho ou enviar.
+      </div>
+    );
+  }
+
+  async function carregar() {
+    const a = { protocolo: protocolo.trim().toUpperCase(), email: email.trim() };
+    if (!a.protocolo || !a.email) { setErro('informe o protocolo e o e-mail'); return; }
+    setCarregando(true);
+    setErro('');
+    try {
+      const r = await carregarCadastro(a);
+      if (r.ok && r.cadastro) aoCarregar(r.cadastro, a);
+      else setErro(r.erro || 'não foi possível carregar o cadastro');
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  return (
+    <section className="cartao">
+      <h2>Continuar um cadastro</h2>
+      <p className="dica">
+        Já salvou um rascunho ou enviou o cadastro? Informe o protocolo e o e-mail
+        institucional usados no envio para carregar e atualizar os dados.
+      </p>
+      <div className="grid">
+        <Field label="Protocolo">
+          <input value={protocolo} onChange={(e) => setProtocolo(e.target.value)} placeholder="ATER-..." />
+        </Field>
+        <Field label="E-mail institucional">
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+      </div>
+      {erro && <div className="erro-msg">{erro}</div>}
+      <div className="barra-acoes">
+        <button type="button" className="secundario" disabled={carregando} onClick={carregar}>
+          {carregando ? 'Carregando...' : 'Carregar cadastro'}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -200,7 +351,7 @@ function AvisoLGPD() {
   );
 }
 
-function PessoaJuridica() {
+function PessoaJuridica({ cnpjTravado }: { cnpjTravado: boolean }) {
   const { register, setValue, formState: { errors } } = useFormContext<Entidade>();
   return (
     <section className="cartao">
@@ -210,6 +361,8 @@ function PessoaJuridica() {
           <input
             inputMode="numeric"
             placeholder="00.000.000/0000-00"
+            readOnly={cnpjTravado}
+            title={cnpjTravado ? 'O CNPJ identifica o cadastro e não pode ser alterado' : undefined}
             {...register('cnpj', {
               onChange: (e) => setValue('cnpj', formatarCNPJ(e.target.value))
             })}

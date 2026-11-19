@@ -6,7 +6,8 @@
 function pastaDoCNPJ(cnpj, razaoSocial) {
   var raiz = DriveApp.getFolderById(cfg('DRIVE_FOLDER_ID'));
   var nome = sanitizarNomeArquivo(cnpj + '-' + (razaoSocial || ''));
-  var it = raiz.getFoldersByName(nome);
+  // Busca pelo prefixo do CNPJ: a razão social pode chegar só no envio final.
+  var it = raiz.searchFolders('title contains "' + String(cnpj).replace(/\D/g, '') + '-"');
   if (it.hasNext()) return it.next();
   var pasta = raiz.createFolder(nome);
   // Garantia explícita de não-compartilhamento.

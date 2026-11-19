@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { arquivoParaAnexo, AnexoPayload } from '../lib/api';
+import { arquivoParaAnexo, AnexoPayload, AnexoEnviado } from '../lib/api';
 
 export interface TipoDocumento {
   chave: string;
@@ -10,6 +10,8 @@ export interface TipoDocumento {
 interface Props {
   tipos: TipoDocumento[];
   onChange: (anexos: AnexoPayload[]) => void;
+  /** Anexos já gravados num salvamento anterior (rascunho). */
+  enviados?: AnexoEnviado[];
 }
 
 interface ItemEstado {
@@ -18,7 +20,7 @@ interface ItemEstado {
   erro?: string;
 }
 
-export function UploadAnexos({ tipos, onChange }: Props) {
+export function UploadAnexos({ tipos, onChange, enviados = [] }: Props) {
   const [itens, setItens] = useState<ItemEstado[]>(
     tipos.map((t) => ({ tipo: t.chave }))
   );
@@ -62,6 +64,12 @@ export function UploadAnexos({ tipos, onChange }: Props) {
             onChange={(e) => aoSelecionar(i, e.target.files?.[0] || null)}
           />
           {itens[i]?.erro && <div className="erro-msg">{itens[i].erro}</div>}
+          {!itens[i]?.anexo && enviados.some((a) => a.tipo_documento === t.chave) && (
+            <div className="dica">
+              Já enviado: {enviados.find((a) => a.tipo_documento === t.chave)?.nome_arquivo}.
+              Selecione outro arquivo só se quiser substituir.
+            </div>
+          )}
         </div>
       ))}
       <p style={{ fontSize: '0.8rem', color: '#666' }}>

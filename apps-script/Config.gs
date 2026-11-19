@@ -26,7 +26,8 @@ function cfgOpt(key) {
 var LIMITS = {
   MAX_FILE_BYTES: 5 * 1024 * 1024,        // 5 MB por anexo
   MAX_TOTAL_BYTES: 25 * 1024 * 1024,      // 25 MB no envio inteiro
-  RATE_PER_CNPJ_SECONDS: 600,             // 1 envio por CNPJ a cada 10 min
+  RATE_PER_CNPJ_SECONDS: 60,              // 1 envio por CNPJ por minuto (rascunhos salvam várias vezes)
+  CARREGAR_POR_HORA: 10,                  // tentativas de protocolo+e-mail por protocolo/hora
   RATE_PER_IP_HOURLY: 5,                  // 5 envios por IP por hora
   RECAPTCHA_MIN_SCORE: 0.5,
   ALLOWED_MIME: ['application/pdf', 'image/jpeg', 'image/png'],
