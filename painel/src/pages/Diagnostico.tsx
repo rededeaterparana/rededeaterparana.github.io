@@ -11,10 +11,10 @@ import { PageHeader } from '../components/PageHeader';
 import { GraficoTooltip } from '../components/GraficoTooltip';
 import { FiltroRegional } from '../components/FiltroRegional';
 
-const CORES = ['#6b5427', '#8f7743', '#b3a06b', '#d6cba8', '#ece5cf', '#c46f3f', '#a03024', '#4d6b9a'];
+const CORES = ['#2e7a24', '#5e9a1e', '#a3c95a', '#d3e6a6', '#eef5dc', '#c46f3f', '#a03024', '#4d6b9a'];
 // Escala divergente do vermelho (índice baixo) ao marrom escuro (índice alto).
-const CORES_FAIXA = ['#c0563a', '#d98e4a', '#e0c56a', '#a58a4a', '#6b5427'];
-const CORES_CONSELHO = ['#6b5427', '#d98e4a', '#c0563a'];
+const CORES_FAIXA = ['#c0563a', '#d98e4a', '#e0c56a', '#a58a4a', '#2e7a24'];
+const CORES_CONSELHO = ['#2e7a24', '#d98e4a', '#c0563a'];
 
 // Intervalos semiabertos [min, max) de cada faixa — validados contra as
 // contagens publicadas no agregado (6, 63, 159, 137, 34).
@@ -186,7 +186,7 @@ export function Diagnostico() {
                   key={i}
                   fill={CORES_FAIXA[i % CORES_FAIXA.length]}
                   fillOpacity={faixaSel && f.faixa !== faixaSel ? 0.35 : 1}
-                  stroke={faixaSel === f.faixa ? '#29241a' : undefined}
+                  stroke={faixaSel === f.faixa ? '#1d2a1c' : undefined}
                 />
               ))}
             </Bar>
@@ -216,17 +216,17 @@ export function Diagnostico() {
             } />
             <ReferenceLine
               x={resumo.idAterMedio}
-              stroke="#635b48"
+              stroke="#4c5a4a"
               strokeDasharray="4 4"
               label={{ value: `média ${indice(resumo.idAterMedio)}`, position: 'top', fontSize: 11 }}
             />
-            <Bar dataKey="media" name="ID-ATER médio" fill="#6b5427" onClick={alternarRegional} cursor="pointer">
+            <Bar dataKey="media" name="ID-ATER médio" fill="#2e7a24" onClick={alternarRegional} cursor="pointer">
               {idx.porRegional.map((r, i) => (
                 <Cell
                   key={i}
-                  fill="#6b5427"
+                  fill="#2e7a24"
                   fillOpacity={regionalSel && r.regional !== regionalSel ? 0.35 : 1}
-                  stroke={regionalSel === r.regional ? '#29241a' : undefined}
+                  stroke={regionalSel === r.regional ? '#1d2a1c' : undefined}
                 />
               ))}
             </Bar>
@@ -275,7 +275,7 @@ export function Diagnostico() {
                 descricao="Fração do valor máximo possível (fator 10) que a média estadual atinge no indicador. Aproveitamento baixo mostra onde a capacidade de ATER está mais distante do teto."
               />
             } />
-            <Bar dataKey="aproveitamento" name="Aproveitamento" fill="#8f7743" />
+            <Bar dataKey="aproveitamento" name="Aproveitamento" fill="#5e9a1e" />
           </BarChart>
         </ResponsiveContainer>
         {notaConstantes && <p className="legenda">{notaConstantes}</p>}
@@ -342,7 +342,7 @@ export function Diagnostico() {
                 descricao="Municípios que declararam possuir o item de estrutura de governança rural (conselho, plano, fundo etc.) no levantamento."
               />
             } />
-            <Bar dataKey="sim" name="Municípios com" fill="#6b5427" />
+            <Bar dataKey="sim" name="Municípios com" fill="#2e7a24" />
           </BarChart>
         </ResponsiveContainer>
         <p className="legenda">Número de municípios (de {inteiro(resumo.municipios)}) que declararam ter cada item.</p>
@@ -361,7 +361,7 @@ export function Diagnostico() {
                 descricao="Profissionais que prestam ATER nos municípios, por formação declarada no levantamento. Um profissional pode atender mais de um município."
               />
             } />
-            <Bar dataKey="profissionais" name="Profissionais" fill="#8f7743" />
+            <Bar dataKey="profissionais" name="Profissionais" fill="#5e9a1e" />
           </BarChart>
         </ResponsiveContainer>
       </section>
@@ -379,7 +379,7 @@ export function Diagnostico() {
                 descricao="Número de entidades do levantamento que declararam atuar na área temática. Cada entidade pode atuar em várias áreas."
               />
             } />
-            <Bar dataKey="entidades" name="Entidades" fill="#b3a06b" />
+            <Bar dataKey="entidades" name="Entidades" fill="#a3c95a" />
           </BarChart>
         </ResponsiveContainer>
       </section>
@@ -399,7 +399,7 @@ export function Diagnostico() {
             } />
             <Legend />
             <Bar dataKey="situacao" name="Situação atual" fill="#d98e4a" />
-            <Bar dataKey="relevancia" name="Relevância" fill="#6b5427" />
+            <Bar dataKey="relevancia" name="Relevância" fill="#2e7a24" />
           </BarChart>
         </ResponsiveContainer>
         <p className="legenda">

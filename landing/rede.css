@@ -5,29 +5,29 @@
    ========================================================================== */
 
 :root {
-  /* Terras institucionais (caqui e marrom) */
-  --terra-950: #2b2114;
-  --terra-900: #382b18;
-  --terra-800: #4a3a1f;
-  --terra-700: #6b5427;
-  --terra-500: #8f7743;
-  --terra-200: #d9cfa8;
-  --terra-100: #e8e0c4;
-  --terra-50: #f2eddb;
+  /* Escala verde da identidade Folha & Rede (nomes herdados) */
+  --terra-950: #0c3319;
+  --terra-900: #123f22;
+  --terra-800: #14532b;
+  --terra-700: #2e7a24;
+  --terra-500: #8fbf14;
+  --terra-200: #dbf29a;
+  --terra-100: #eaf6cc;
+  --terra-50: #f3f9e6;
 
   /* Papel e tinta */
-  --papel: #f6f2e6;
-  --superficie: #fffdf6;
-  --tinta: #29241a;
-  --tinta-suave: #635b48;
-  --tinta-fraca: #948a70;
-  --borda: #e2dac2;
-  --borda-forte: #c9bd99;
+  --papel: #fbf7ee;
+  --superficie: #ffffff;
+  --tinta: #1d2a1c;
+  --tinta-suave: #4c5a4a;
+  --tinta-fraca: #7c8878;
+  --borda: #e7e1d2;
+  --borda-forte: #d3cab2;
 
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
   --sans: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 
-  --altura-barra-rede: 42px;
+  --altura-barra-rede: 60px;
 
   font-family: var(--sans);
   color: var(--tinta);
@@ -49,7 +49,7 @@ body {
 .barra-rede {
   position: sticky; top: 0; z-index: 60;
   background: var(--terra-950);
-  border-bottom: 1px solid var(--terra-800);
+  border-bottom: 3px solid var(--terra-500);
 }
 .barra-rede-inner {
   max-width: 1200px; margin: 0 auto;
@@ -60,13 +60,8 @@ body {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
-.barra-rede-marca {
-  align-self: center;
-  font-size: 0.66rem; font-weight: 700;
-  letter-spacing: 0.14em; text-transform: uppercase;
-  color: var(--terra-200);
-  white-space: nowrap;
-}
+.barra-rede-marca { align-self: center; display: flex; }
+.barra-rede-marca img { height: 44px; width: auto; display: block; }
 .barra-rede-links { display: flex; gap: 2px; margin-left: auto; }
 .barra-rede-links a {
   display: flex; align-items: center;
@@ -83,6 +78,6 @@ body {
 }
 @media (max-width: 640px) {
   .barra-rede-inner { padding: 0 14px; gap: 10px; }
-  .barra-rede-marca { display: none; }
+  .barra-rede-marca img { height: 34px; }
   .barra-rede-links { margin-left: 0; }
 }

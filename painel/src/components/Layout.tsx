@@ -23,7 +23,7 @@ export function Layout() {
 
       <nav className="barra-rede" aria-label="Navegação da Rede de ATER">
         <div className="barra-rede-inner">
-          <span className="barra-rede-marca">Rede Paranaense de ATER</span>
+          <span className="barra-rede-marca"><img src="../identidades/marcas/ater-folha-branco.png" alt="Rede Paranaense de ATER" width="103" height="44" /></span>
           <div className="barra-rede-links">
             <a href="../">Início</a>
             <a href="../form/">Formulário de adesão</a>
@@ -97,6 +97,7 @@ export function Layout() {
               <li><a href="../form/">Formulário de adesão</a></li>
               <li><a href="../legislacao.html">Legislação</a></li>
               <li><a href="../">Página inicial</a></li>
+              <li><a href="mailto:redeaterpr@seab.pr.gov.br">redeaterpr@seab.pr.gov.br</a></li>
             </ul>
           </div>
         </div>

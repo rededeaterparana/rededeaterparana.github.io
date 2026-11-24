@@ -33,13 +33,20 @@
     a.card:hover { background: var(--terra-50); border-color: var(--terra-700); }
 
     a.card strong { display: block; margin-bottom: 4px; font-size: 1.05rem; color: var(--terra-700); }
+    .logo-destaque { height: 120px; width: auto; display: block; margin: 0 0 28px; }
+    h1::after { content: ""; display: block; width: 70px; height: 5px; border-radius: 999px;
+      margin-top: 18px; background: linear-gradient(90deg, var(--terra-500), #8f3c00); }
+    p.subtitulo { margin-top: 18px; }
+    .contato { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--borda);
+      font-size: 0.9rem; color: var(--tinta-suave); }
+    .contato a { color: var(--terra-700); font-weight: 600; }
     a.card span { font-size: 0.9rem; color: var(--tinta-suave); }
   </style>
 </head>
 <body>
   <nav class="barra-rede" aria-label="Navegação da Rede de ATER">
     <div class="barra-rede-inner">
-      <span class="barra-rede-marca">Rede Paranaense de ATER</span>
+      <span class="barra-rede-marca"><img src="./identidades/marcas/ater-folha-branco.png" alt="Rede Paranaense de ATER" width="103" height="44"></span>
       <div class="barra-rede-links">
         <a href="./" class="ativo" aria-current="page">Início</a>
         <a href="./form/">Formulário de adesão</a>
@@ -50,6 +57,7 @@
   </nav>
 
   <main>
+    <img class="logo-destaque" src="./identidades/marcas/ater-folha-cor.png" alt="" width="280" height="120">
     <h1>Rede Paranaense de Assistência Técnica e Extensão Rural</h1>
     <p class="subtitulo">Articulação das entidades prestadoras de ATER que atuam no estado do Paraná.</p>
 
@@ -75,6 +83,8 @@
         <span>O que é a rede, quem pode aderir e o marco legal da ATER.</span>
       </a>
     </div>
+
+    <p class="contato">Contato da rede: <a href="mailto:redeaterpr@seab.pr.gov.br">redeaterpr@seab.pr.gov.br</a></p>
   </main>
 </body>
 </html>

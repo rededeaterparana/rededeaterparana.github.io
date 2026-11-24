@@ -167,7 +167,7 @@ export function App() {
     <FormProvider {...metodos}>
       <nav className="barra-rede" aria-label="Navegação da Rede de ATER">
         <div className="barra-rede-inner">
-          <span className="barra-rede-marca">Rede Paranaense de ATER</span>
+          <span className="barra-rede-marca"><img src="../identidades/marcas/ater-folha-branco.png" alt="Rede Paranaense de ATER" width="103" height="44" /></span>
           <div className="barra-rede-links">
             <a href="../">Início</a>
             <a href="../form/" className="ativo" aria-current="page">Formulário de adesão</a>
@@ -258,6 +258,9 @@ export function App() {
           </div>
         </form>
       </main>
+      <footer className="rodape-form">
+        Dúvidas sobre o cadastro: <a href="mailto:redeaterpr@seab.pr.gov.br">redeaterpr@seab.pr.gov.br</a>
+      </footer>
     </FormProvider>
   );
 }

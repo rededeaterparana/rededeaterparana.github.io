@@ -10,7 +10,7 @@ import { PageHeader } from '../components/PageHeader';
 import { GraficoTooltip } from '../components/GraficoTooltip';
 import { FiltroRegional } from '../components/FiltroRegional';
 
-const CORES = ['#6b5427', '#8f7743', '#b3a06b', '#d6cba8', '#ece5cf', '#c46f3f', '#a03024', '#4d6b9a'];
+const CORES = ['#2e7a24', '#5e9a1e', '#a3c95a', '#d3e6a6', '#eef5dc', '#c46f3f', '#a03024', '#4d6b9a'];
 
 const { meta, resumo, categorias, cnaes, portes, municipios, pontos } = empresas;
 
@@ -107,7 +107,7 @@ export function Empresas() {
                 descricao="Cada ponto é um município, posicionado pelo centroide; o tamanho do ponto reflete o número de empresas com CNAEs rurais ali sediadas."
               />
             } />
-            <Scatter data={pontosVisiveis} fill="#6b5427" fillOpacity={0.55} />
+            <Scatter data={pontosVisiveis} fill="#2e7a24" fillOpacity={0.55} />
           </ScatterChart>
         </ResponsiveContainer>
         <p className="legenda">
@@ -195,7 +195,7 @@ export function Empresas() {
                 descricao="Empresas ativas com CNAEs rurais sediadas no município, segundo os Dados Abertos do CNPJ."
               />
             } />
-            <Bar dataKey="empresas" name="Empresas" fill="#8f7743" />
+            <Bar dataKey="empresas" name="Empresas" fill="#5e9a1e" />
           </BarChart>
         </ResponsiveContainer>
         <p className="legenda">

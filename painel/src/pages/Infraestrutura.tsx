@@ -57,7 +57,7 @@ export function Infraestrutura() {
               descricao="Soma dos itens declarados por todas as entidades no cadastro de adesão: veículos, imóveis e equipamentos de informática, rede e uso do extensionista."
             />
           } />
-          <Bar dataKey="total" name="Itens declarados" fill="#8f7743" />
+          <Bar dataKey="total" name="Itens declarados" fill="#5e9a1e" />
         </BarChart>
       </ResponsiveContainer>
       <p className="legenda">

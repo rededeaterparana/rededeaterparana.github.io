@@ -10,7 +10,7 @@ import { Carregando } from '../components/Carregando';
 import { GraficoTooltip } from '../components/GraficoTooltip';
 import { CardResumo as Card } from '../components/CardResumo';
 
-const CORES = ['#6b5427', '#8f7743', '#b3a06b', '#d6cba8', '#ece5cf', '#c46f3f', '#a03024'];
+const CORES = ['#2e7a24', '#5e9a1e', '#a3c95a', '#d3e6a6', '#eef5dc', '#c46f3f', '#a03024'];
 
 export function Visao() {
   const { dados, carregando, erro } = useEntidades();
@@ -70,7 +70,7 @@ export function Visao() {
                 descricao="Parcela dos municípios da regional em que ao menos uma entidade da rede declarou atuar no cadastro de adesão — não só a sede."
               />
             } />
-            <Bar dataKey="cobertura" name="Municípios atendidos" fill="#6b5427" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="cobertura" name="Municípios atendidos" fill="#2e7a24" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
         <p className="legenda">
@@ -116,7 +116,7 @@ export function Visao() {
                 descricao="Número de entidades que enviaram o cadastro de adesão em cada mês."
               />
             } />
-            <Line type="monotone" dataKey="total" name="Adesões no mês" stroke="#6b5427" strokeWidth={2} />
+            <Line type="monotone" dataKey="total" name="Adesões no mês" stroke="#2e7a24" strokeWidth={2} />
           </LineChart>
         </ResponsiveContainer>
       </section>

@@ -66,7 +66,8 @@ export function Tutorial({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
       </ol>
 
       <p className="dica">
-        Perdeu o protocolo? Fale com a coordenação da Rede pelo canal institucional.
+        Perdeu o protocolo? Escreva para a coordenação da Rede em{' '}
+        <a href="mailto:redeaterpr@seab.pr.gov.br">redeaterpr@seab.pr.gov.br</a>.
         Por segurança, só quem tem o protocolo e o e-mail consegue alterar o cadastro.
       </p>
 
