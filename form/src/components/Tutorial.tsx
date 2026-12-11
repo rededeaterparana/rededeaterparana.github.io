@@ -58,10 +58,12 @@ export function Tutorial({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
           <strong>Quando estiver tudo completo, clique em "Enviar cadastro".</strong> Os
           campos com * e os documentos obrigatórios são exigidos nesse momento. O
           cadastro segue para análise da equipe e só então aparece no painel público.
+          O envio vale como requerimento de adesão à Rede (Resolução SEAB nº 47/2026, Anexo IV).
         </li>
         <li>
           <strong>Precisa corrigir algo já enviado?</strong> Carregue com o mesmo
-          protocolo e e-mail, ajuste e envie de novo.
+          protocolo e e-mail, ajuste e envie de novo. Para completar documentos, anexe só os que
+          faltam: os já enviados continuam valendo.
         </li>
       </ol>
 

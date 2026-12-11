@@ -46,6 +46,7 @@ export interface EntidadeAdmin {
   status: string; email: string; responsavel_nome: string; criado_em: string; atualizado_em: string;
   decidido_em: string | null; decidido_por: string | null; decisao_obs: string;
   equipe_total: number; municipios_total: number; anexos_total: number;
+  docs_faltando: string[];
   parecer_resultado: Resultado | null; parecer_em: string | null; parecer_desatualizado: boolean | null;
 }
 
@@ -62,6 +63,8 @@ export interface Parecer {
 }
 export interface EstadoParecer extends Resposta {
   checklist: { itens: ItemChecklist[]; complementares: { tipo: string; rotulo: string; anexado: boolean }[]; resumo: Record<string, number> };
+  docs_faltando: string[];
+  email_pendencias: EmailPronto | null;
   parecer: Parecer | null;
   pareceres_anteriores: { emitido_em: string; emitido_por_nome: string; resultado: Resultado }[];
 }

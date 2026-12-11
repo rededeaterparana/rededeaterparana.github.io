@@ -39,7 +39,12 @@ const TIPOS_ANEXO: TipoDocumento[] = [
   { chave: 'ata_eleicao', rotulo: 'Ata da última eleição/posse da diretoria', obrigatorio: true },
   { chave: 'comprovante_endereco', rotulo: 'Comprovante de endereço da sede', obrigatorio: true },
   { chave: 'equipe_tecnica', rotulo: 'Documentos da equipe técnica (CPF / registro profissional)', obrigatorio: true },
-  { chave: 'relacao_associados', rotulo: 'Relação de associados (quando aplicável)', obrigatorio: false }
+  { chave: 'relacao_associados', rotulo: 'Relação de associados (quando aplicável)', obrigatorio: false },
+  // Res. SEAB nº 47/2026, Anexo V (itens 2 a 4). O requerimento (item 1) é o próprio envio deste formulário.
+  // Manter em sincronia com TIPOS_ANEXO_FORMULARIO e ANEXOS_OBRIGATORIOS em supabase/functions/rede/nucleo.js.
+  { chave: 'carta_intencoes', rotulo: 'Carta de apresentação e intenções (quem é a entidade, onde atua com ATER e como pretende participar da Rede)', obrigatorio: true },
+  { chave: 'doc_responsavel', rotulo: 'RG e CPF do responsável pela entidade', obrigatorio: true },
+  { chave: 'doc_representantes', rotulo: 'RG, CPF e comprovante de formação dos representantes da entidade na Rede (titular e suplente), num único arquivo', obrigatorio: true }
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -192,7 +197,10 @@ export function App() {
           <h1>Adesão à Rede Paranaense de ATER</h1>
           <p>
             Preencha os dados da entidade prestadora de ATER e anexe a documentação
-            institucional. Os campos marcados com * são obrigatórios para o envio final.
+            institucional. <strong>O envio deste formulário é o requerimento de adesão da
+            entidade à Rede</strong>, dirigido à Seab e ao Cedraf (Resolução SEAB nº 47/2026,
+            Anexo IV); não é preciso enviar o requerimento em papel. A adesão é homologada
+            depois, em reunião da Seab com o Cedraf. Os campos marcados com * são obrigatórios para o envio final.
             Se não tiver tudo agora, use <strong>Salvar rascunho</strong>: você recebe um
             protocolo e, com ele e o e-mail institucional, continua o preenchimento depois.
           </p>
@@ -243,6 +251,11 @@ export function App() {
 
           <section className="cartao">
             <h2>Documentos (anexos)</h2>
+            <p className="dica">
+              Os documentos seguem o check-list de adesão de entidades da Resolução SEAB nº 47/2026
+              (Anexo V). Já enviou o cadastro antes? Carregue-o em &quot;Continuar cadastro&quot; e anexe só
+              o que falta: os dados e os documentos já enviados continuam valendo.
+            </p>
             <UploadAnexos
               key={chaveUpload} tipos={TIPOS_ANEXO}
               onChange={setAnexos} enviados={anexosServidor}

@@ -36,23 +36,28 @@ Municípios (Anexos II e III) e profissionais liberais (Anexos VI e VII) não es
 
 Resultado: **Favorável** (todos Sim), **Com pendências** (algum Não fora da elegibilidade) ou **Desfavorável** (Não na elegibilidade).
 
-## Lacuna conhecida: o formulário não pede metade do Anexo V
+## Requerimento e documentos (decisão do Avner, 2026-12-11)
 
-O formulário público pede CNPJ, estatuto, ata, comprovante de endereço, documentos da equipe e relação de associados.
-Não pede o requerimento de adesão (Anexo IV), a carta de apresentação e intenções, o RG e o CPF do responsável nem os documentos dos representantes.
-Esses itens aparecem como "Não solicitado pelo formulário": a entidade não teve como entregá-los, e o parecer não os confunde com documentos ausentes.
-Fechar a lacuna exige acrescentar esses campos de anexo ao formulário (`form/src/App.tsx`, `TIPOS_ANEXO`) e à lista `TIPOS_ANEXO_FORMULARIO` do núcleo. Essa decisão é do Avner.
+- **O requerimento de adesão (Anexo V, item 1) é o preenchimento e o envio do formulário.** O item fica "apresentado" para todo cadastro enviado, com o protocolo, e "ausente" só em rascunho. Nenhum cadastro já feito precisa ser refeito.
+- O formulário passou a pedir os documentos do Anexo V que faltavam: carta de apresentação e intenções, RG e CPF do responsável e RG, CPF e formação dos representantes (titular e suplente). Os três são obrigatórios.
+- Quem já enviou completa pelo "Continuar cadastro" (protocolo e e-mail) e anexa só o que falta. O backend mantém os anexos de outros tipos e o formulário conta os já enviados como entregues.
+- O painel da DEPLAN mostra os documentos a solicitar de cada entidade em análise, tem o filtro "Documentação incompleta" e um e-mail pronto, por entidade, pedindo os documentos antes da reunião de homologação.
+- Lista do e-mail: `documentosFaltando` (obrigatórios do formulário que não vieram). Manter `ANEXOS_OBRIGATORIOS` (núcleo) e `TIPOS_ANEXO` (`form/src/App.tsx`) em sincronia.
+
+Situação em 2026-12-11 (leitura do banco): as 10 entidades em análise precisam da carta, do RG/CPF do responsável e dos documentos dos representantes; uma delas enviou o cadastro sem nenhum anexo e precisa dos 8.
 
 ## Critérios (verificação)
 
 | # | Critério | Prova | Estado |
 |---|---|---|---|
-| P1 | Check-list segue o Anexo V item a item e separa apresentado, ausente, não solicitado e análise do analista | `bun test supabase/functions/rede` (12 testes) | ✅ 2026-12-11 |
-| P2 | Nos 10 cadastros reais em análise, o check-list bate com os anexos do banco | execução só de leitura: 9 com os documentos do formulário, 1 sem nenhum anexo (3.1 ausente) | ✅ 2026-12-11 |
+| P1 | Check-list segue o Anexo V item a item; o requerimento é o formulário enviado | `bun test supabase/functions/rede` (15 testes) | ✅ 2026-12-11 |
+| P2 | Nos 10 cadastros reais em análise, a lista de pendências bate com os anexos do banco | leitura: 9 faltam 3 documentos, 1 falta 8 | ✅ 2026-12-11 |
 | P3 | Todo item exige decisão; Não exige nota; resultado favorável, com pendências ou desfavorável | testes de `apurarParecer` | ✅ 2026-12-11 |
 | P4 | SQL da tabela e da lista com parecer funciona no banco real sem gravar nada | `begin … rollback` pelo script sql; a tabela não ficou criada | ✅ 2026-12-11 |
 | P5 | Tela do parecer legível no desktop e no celular, com Sim e Não clicáveis e preenchimento sugerido | `acesso/demo.html` (só dev, fora do bundle) com o núcleo real | ✅ 2026-12-11 |
 | P6 | Emitir o parecer com login da DEPLAN grava em `rede.pareceres` e aparece na lista e no filtro de pauta | precisa de schema e função publicados e de um login de matrícula | ⏳ não verificado |
+| P8 | Formulário mostra que o envio é o requerimento e pede os 3 documentos novos como obrigatórios | navegador local (vite) lendo o DOM | ✅ 2026-12-11 |
+| P9 | Entidade que já enviou completa só os documentos novos sem perder dados nem anexos | código: `salvar` mantém anexos de outros tipos; formulário conta os enviados | ⚠️ por leitura de código; falta reenvio real com reCAPTCHA |
 | P7 | Emitir o parecer não muda status nem contas | código: `adminParecer` só faz insert em `rede.pareceres` | ⚠️ por leitura de código; falta o teste real (P6) |
 
 ## Publicação (pendente do ok do Avner)

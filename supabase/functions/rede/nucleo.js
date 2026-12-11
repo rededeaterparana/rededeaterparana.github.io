@@ -186,7 +186,12 @@ export const STATUS_DECISAO = ['aprovado', 'rejeitado', 'pendente_revisao'];
 // como pede o rodapé do Anexo V ("nome do responsável pela análise documental").
 
 /** Documentos que o formulário público pede hoje (form/src/App.tsx, TIPOS_ANEXO). Manter em sincronia. */
-export const TIPOS_ANEXO_FORMULARIO = ['cnpj', 'estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica', 'relacao_associados'];
+// O requerimento de adesão (Anexo IV) é o próprio formulário enviado: não há anexo para ele.
+export const TIPOS_ANEXO_FORMULARIO = ['cnpj', 'estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica',
+  'relacao_associados', 'carta_intencoes', 'doc_responsavel', 'doc_representantes'];
+/** Obrigatórios no formulário (os mesmos marcados em form/src/App.tsx). Relação de associados é opcional. */
+export const ANEXOS_OBRIGATORIOS = ['cnpj', 'estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica',
+  'carta_intencoes', 'doc_responsavel', 'doc_representantes'];
 
 export const ROTULO_ANEXO = {
   cnpj: 'Comprovante de inscrição no CNPJ',
@@ -195,7 +200,6 @@ export const ROTULO_ANEXO = {
   comprovante_endereco: 'Comprovante de endereço da sede',
   equipe_tecnica: 'Documentos da equipe técnica',
   relacao_associados: 'Relação de associados',
-  requerimento_adesao: 'Requerimento de adesão (Anexo IV)',
   carta_intencoes: 'Carta de apresentação e intenções',
   doc_responsavel: 'RG e CPF do responsável pela entidade',
   doc_representantes: 'RG, CPF e formação dos representantes na Rede',
@@ -209,7 +213,7 @@ const RES47 = 'Res. SEAB 47/2026';
  */
 export const ITENS_PARECER = [
   { id: 'E', secao: 'Elegibilidade', rotulo: 'Entidade de ATER atuante no Estado do Paraná', base: `${RES47}, Anexo I, item 5`, elegibilidade: true },
-  { id: '1', secao: 'Requerimento', rotulo: 'Requerimento de adesão', base: `${RES47}, Anexo V, item 1`, anexo: 'requerimento_adesao' },
+  { id: '1', secao: 'Requerimento', rotulo: 'Requerimento de adesão (formulário eletrônico)', base: `${RES47}, Anexo V, item 1`, requerimento: true },
   { id: '2', secao: 'Requerimento', rotulo: 'Carta de apresentação e intenções', base: `${RES47}, Anexo V, item 2`, anexo: 'carta_intencoes' },
   { id: '3.1', secao: 'Documentos da entidade e de seu representante legal', rotulo: 'CNPJ', base: `${RES47}, Anexo V, item 3.1`, anexo: 'cnpj' },
   { id: '3.2', secao: 'Documentos da entidade e de seu representante legal', rotulo: 'RG do responsável pela entidade', base: `${RES47}, Anexo V, item 3.2`, anexo: 'doc_responsavel' },
@@ -251,6 +255,13 @@ function verificarItem(item, cad, temAnexo, coletados) {
     const pr = area.filter((a) => String(a?.uf ?? '').toUpperCase() === 'PR').length;
     const det = `${pr} município(s) de atuação no PR; ${equipe.length} técnico(s) na equipe; tipo: ${cad.tipo_entidade || 'não informado'}`;
     return { situacao: pr > 0 && equipe.length > 0 ? 'apresentado' : 'ausente', detalhe: det };
+  }
+  if (item.requerimento) {
+    // O requerimento é o preenchimento e o envio do formulário de adesão, dirigido à Seab e ao Cedraf.
+    const enviado = ['pendente_revisao', 'aprovado', 'rejeitado'].includes(String(cad.status ?? ''));
+    return enviado
+      ? { situacao: 'apresentado', detalhe: `Formulário de adesão enviado (protocolo ${cad.protocolo || 'sem protocolo'})` }
+      : { situacao: 'ausente', detalhe: 'Formulário ainda em rascunho: a entidade não enviou o requerimento' };
   }
   if (item.aderencia) {
     const carta = anexoInfo('carta_intencoes');
@@ -310,6 +321,43 @@ export function apurarParecer(checklist, decisoes) {
   const negados = itens.filter((i) => i.decisao === 'nao');
   const resultado = negados.some((i) => i.elegibilidade) ? 'desfavoravel' : negados.length ? 'pendencias' : 'favoravel';
   return { resultado, itens, pendencias: negados.map((i) => `${i.id} ${i.rotulo}: ${i.nota}`) };
+}
+
+/**
+ * Documentos que a entidade ainda precisa anexar: os do Anexo V que o formulário pede e não vieram, mais os
+ * obrigatórios do próprio formulário. É a lista do e-mail de solicitação antes da reunião de homologação.
+ */
+export function documentosFaltando(cad, anexos) {
+  const tipos = new Set((anexos ?? []).map((a) => (typeof a === 'string' ? a : a?.tipo_documento)));
+  return ANEXOS_OBRIGATORIOS.filter((t) => !tipos.has(t)).map((t) => ({ tipo: t, rotulo: ROTULO_ANEXO[t] }));
+}
+
+/** E-mail que pede os documentos faltantes, para a DEPLAN copiar e enviar pelo e-mail oficial da Rede. */
+export function emailPendencias(ent, faltando) {
+  const nome = ent.nome_fantasia || ent.razao_social;
+  const linhas = [
+    `Prezado(a) ${ent.responsavel_nome || 'responsável'},`,
+    '',
+    `Recebemos o formulário de adesão da ${nome} (CNPJ ${formatarCNPJ(ent.cnpj)}, protocolo ${ent.protocolo}) à Rede Paranaense de Assistência Técnica e Extensão Rural. O envio do formulário vale como requerimento de adesão.`,
+    '',
+    'Para que o cadastro siga para a reunião de homologação da Seab e do Cedraf (Resolução SEAB nº 47/2026), faltam os seguintes documentos:',
+    '',
+    ...faltando.map((f) => `- ${f.rotulo}`),
+    '',
+    'Como enviar, sem perder o que já foi preenchido:',
+    '',
+    `1. Acesse ${SITE}/form/ e clique em "Continuar cadastro".`,
+    `2. Informe o protocolo ${ent.protocolo} e o e-mail institucional usado no cadastro (${ent.email}).`,
+    '3. Na seção "Documentos (anexos)", anexe só os documentos da lista acima. Os dados e os anexos já enviados continuam valendo.',
+    '4. Clique em "Enviar cadastro".',
+    '',
+    'A carta de apresentação e intenções deve contar quem é a entidade, onde atua com ATER e como pretende participar da Rede (premissas, objetivos e ações das Normas Gerais, Anexo I da Resolução).',
+    '',
+    'Atenciosamente,',
+    'Departamento de Planejamento (DEPLAN)',
+    'Instituto de Desenvolvimento Rural do Paraná (IDR-Paraná)',
+  ];
+  return { para: ent.email, assunto: `Rede Paranaense de ATER: documentos pendentes da ${nome}`, corpo: linhas.join('\n') };
 }
 
 /** Texto do parecer parcial, para a pauta da reunião de homologação (Seab/Cedraf). */

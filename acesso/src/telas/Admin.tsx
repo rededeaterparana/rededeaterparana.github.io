@@ -3,8 +3,10 @@ import { chamar, ROTULO_RESULTADO, ROTULO_STATUS, type EmailPronto, type Entidad
 import { EquipeAcessos } from './Equipe';
 import { corResultado, ParecerDocumental } from './Parecer';
 
-const FILTROS = ['pendente_revisao', 'homologacao', 'aprovado', 'rejeitado', 'rascunho', 'todas'] as const;
+const FILTROS = ['pendente_revisao', 'documentos', 'homologacao', 'aprovado', 'rejeitado', 'rascunho', 'todas'] as const;
 /** Pauta da reunião: em análise e com parecer parcial em dia (emitido depois da última alteração do cadastro). */
+/** Já enviou o formulário, ainda não foi homologada e falta documento: recebe o e-mail de solicitação. */
+const faltaDoc = (e: EntidadeAdmin) => e.status === 'pendente_revisao' && e.docs_faltando.length > 0;
 const naPauta = (e: EntidadeAdmin) => e.status === 'pendente_revisao' && Boolean(e.parecer_resultado) && !e.parecer_desatualizado;
 const corSelo = (s: string) => (s === 'aprovado' ? 'ok' : s === 'rejeitado' ? 'erro' : s === 'rascunho' ? 'neutro' : 'ambar');
 const data = (d: string | null) => (d ? new Date(d).toLocaleDateString('pt-BR') : '');
@@ -34,7 +36,7 @@ export function PainelDeplan() {
   }
 
   const contagem = useMemo(() => (lista ?? []).reduce<Record<string, number>>((a, e) => ({ ...a, [e.status]: (a[e.status] ?? 0) + 1 }), {}), [lista]);
-  const visiveis = (lista ?? []).filter((e) => filtro === 'todas' || (filtro === 'homologacao' ? naPauta(e) : e.status === filtro));
+  const visiveis = (lista ?? []).filter((e) => filtro === 'todas' || (filtro === 'homologacao' ? naPauta(e) : filtro === 'documentos' ? faltaDoc(e) : e.status === filtro));
 
   if (!lista) return <section className="cartao"><p className="nota">{erro || 'Carregando as entidades…'}</p></section>;
   return (
@@ -48,6 +50,7 @@ export function PainelDeplan() {
         {FILTROS.map((f) => (
           <button key={f} type="button" role="tab" aria-selected={filtro === f} className={filtro === f ? 'ativo' : ''} onClick={() => setFiltro(f)}>
             {f === 'todas' ? `Todas (${lista.length})` : f === 'homologacao' ? `Aguardando homologação (${lista.filter(naPauta).length})`
+              : f === 'documentos' ? `Documentação incompleta (${lista.filter(faltaDoc).length})`
               : `${ROTULO_STATUS[f]} (${contagem[f] ?? 0})`}
           </button>
         ))}
@@ -61,6 +64,8 @@ export function PainelDeplan() {
               <strong>{e.nome_fantasia || e.razao_social}</strong> <span className={`selo ${corSelo(e.status)}`}>{ROTULO_STATUS[e.status]}</span>
               <div className="nota">{cnpjFmt(e.cnpj)} · {e.tipo_entidade} · {e.municipio}/{e.uf} · {e.equipe_total} técnico(s) ·
                 {' '}{e.municipios_total} município(s) · {e.anexos_total} anexo(s) · atualizado em {data(e.atualizado_em)}</div>
+              {e.status !== 'rascunho' && e.docs_faltando.length > 0 && (
+                <div className="nota aviso">Documentos a solicitar: {e.docs_faltando.join('; ')}</div>)}
               {e.parecer_resultado
                 ? <div className="nota">Parecer parcial: <span className={`selo ${corResultado(e.parecer_resultado)}`}>{ROTULO_RESULTADO[e.parecer_resultado]}</span>
                     {' '}em {data(e.parecer_em)}{e.parecer_desatualizado ? ' · desatualizado (o cadastro mudou depois)' : ''}</div>
@@ -129,6 +134,9 @@ function Detalhe({ ent, aoDecidir }: { ent: EntidadeAdmin; aoDecidir: () => void
 
       <EquipeAcessos cnpj={ent.cnpj} nome={ent.nome_fantasia || ent.razao_social} />
 
+      {parecer?.email_pendencias && ent.status === 'pendente_revisao' && (
+        <CaixaEmail email={parecer.email_pendencias} titulo="E-mail de solicitação dos documentos pendentes (envie antes da reunião de homologação)" />)}
+
       {ent.status !== 'rascunho' && parecer && <ParecerDocumental cnpj={ent.cnpj} inicial={parecer} aoEmitir={aoDecidir} />}
 
       {ent.status !== 'rascunho' && (
@@ -151,17 +159,17 @@ function Detalhe({ ent, aoDecidir }: { ent: EntidadeAdmin; aoDecidir: () => void
       )}
       {msg && <div className="resultado-ok" role="status">{msg}</div>}
       {erro && <div className="erro-msg" role="alert">{erro}</div>}
-      {email && <EmailBoasVindas email={email} />}
+      {email && <CaixaEmail email={email} titulo="E-mail de boas-vindas (envie pelo e-mail oficial da Rede)" />}
     </div>
   );
 }
 
-function EmailBoasVindas({ email }: { email: EmailPronto }) {
+function CaixaEmail({ email, titulo }: { email: EmailPronto; titulo: string }) {
   const [copiado, setCopiado] = useState('');
   const copiar = (rotulo: string, t: string) => navigator.clipboard.writeText(t).then(() => setCopiado(rotulo));
   return (
     <div className="email-pronto">
-      <h4>E-mail de boas-vindas (envie pelo e-mail oficial da Rede)</h4>
+      <h4>{titulo}</h4>
       <div className="email-linha"><span>Para:</span> <code>{email.para}</code> <button type="button" className="botao-pequeno" onClick={() => copiar('para', email.para)}>Copiar</button></div>
       <div className="email-linha"><span>Assunto:</span> <code>{email.assunto}</code> <button type="button" className="botao-pequeno" onClick={() => copiar('assunto', email.assunto)}>Copiar</button></div>
       <textarea readOnly value={email.corpo} rows={16} />

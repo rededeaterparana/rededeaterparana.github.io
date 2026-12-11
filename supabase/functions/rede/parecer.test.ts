@@ -1,12 +1,12 @@
 // bun test supabase/functions/rede  (fora do deploy)
 import { expect, test } from 'bun:test';
-import { apurarParecer, checklistDocumental, ITENS_PARECER, textoParecer } from './nucleo.js';
+import { apurarParecer, checklistDocumental, documentosFaltando, emailPendencias, ITENS_PARECER, textoParecer } from './nucleo.js';
 
 const CPF = '52998224725';
 const CNPJ = '11222333000181';
 const cad = {
   cnpj: CNPJ, razao_social: 'Cooperativa Teste Ltda', nome_fantasia: 'Coop Teste', protocolo: 'ATER-20261211-ABCDEF12',
-  municipio: 'Curitiba', uf: 'PR', tipo_entidade: 'Cooperativa', responsavel_cpf: CPF,
+  municipio: 'Curitiba', uf: 'PR', status: 'pendente_revisao', email: 'contato@coop.example', responsavel_nome: 'Fulana', tipo_entidade: 'Cooperativa', responsavel_cpf: CPF,
   area_atuacao: [{ municipio: 'Curitiba', uf: 'PR' }], equipe: [{ nome: 'Fulana', cpf: CPF }],
 };
 const anexosHoje = ['cnpj', 'estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica'].map((t) => ({ tipo_documento: t }));
@@ -14,33 +14,55 @@ const sit = (c: ReturnType<typeof checklistDocumental>, id: string) => c.itens.f
 const todos = (decisao: string, extra: Record<string, unknown> = {}) =>
   Object.fromEntries(ITENS_PARECER.map((i) => [i.id, { decisao, nota: decisao === 'nao' ? 'falta' : '', ...extra }]));
 
-test('cadastro típico de hoje: o que o formulário não pede aparece como não solicitado, nunca como ausente', () => {
+test('cadastro já enviado: o formulário vale como requerimento; os anexos novos aparecem como ausentes', () => {
   const c = checklistDocumental(cad, anexosHoje);
   expect(c.itens.length).toBe(12);
   expect(sit(c, 'E')).toBe('apresentado');
-  expect(sit(c, '1')).toBe('nao_solicitado');
-  expect(sit(c, '2')).toBe('nao_solicitado');
+  expect(sit(c, '1')).toBe('apresentado');
+  expect(c.itens.find((i) => i.id === '1')!.detalhe).toContain('ATER-20261211-ABCDEF12');
+  expect(sit(c, '2')).toBe('ausente');
   expect(sit(c, '3.1')).toBe('apresentado');
-  expect(sit(c, '3.2')).toBe('nao_solicitado');
-  expect(sit(c, '3.3')).toBe('nao_solicitado');
-  expect(sit(c, '4.1')).toBe('nao_solicitado');
+  for (const id of ['3.2', '3.3', '4.1', '4.2', '4.3']) expect(sit(c, id)).toBe('ausente');
   for (const id of ['5.1', '5.2', '5.3']) expect(sit(c, id)).toBe('analista');
-  expect(c.complementares.filter((x) => x.anexado).length).toBe(4);
-  expect(c.resumo).toEqual({ apresentado: 2, nao_solicitado: 7, analista: 3 });
+  expect(c.resumo).toEqual({ apresentado: 3, ausente: 6, analista: 3 });
 });
 
-test('documento pedido e não anexado vira ausente; CNPJ e CPF inválidos também', () => {
-  const c = checklistDocumental({ ...cad, cnpj: '11222333000180', responsavel_cpf: '123' }, [], [...ITENS_PARECER.map((i) => (i as { anexo?: string }).anexo ?? ''), 'cnpj']);
+test('rascunho: requerimento ausente', () => {
+  expect(sit(checklistDocumental({ ...cad, status: 'rascunho' }, anexosHoje), '1')).toBe('ausente');
+});
+
+test('versão antiga do formulário (sem os anexos novos): itens não pedidos aparecem como não solicitados', () => {
+  const antigos = ['cnpj', 'estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica', 'relacao_associados'];
+  const c = checklistDocumental(cad, anexosHoje, antigos);
+  expect(sit(c, '2')).toBe('nao_solicitado');
+  expect(sit(c, '4.1')).toBe('nao_solicitado');
+});
+
+test('CNPJ e CPF inválidos ficam ausentes', () => {
+  const c = checklistDocumental({ ...cad, cnpj: '11222333000180', responsavel_cpf: '123' }, anexosHoje);
   expect(sit(c, '3.1')).toBe('ausente');
   expect(sit(c, '3.3')).toBe('ausente');
-  expect(sit(c, '1')).toBe('ausente');
   expect(c.itens.find((i) => i.id === '3.1')!.detalhe).toContain('INVÁLIDO');
 });
 
-test('formulário ampliado com todos os anexos: tudo apresentado, menos aderência', () => {
-  const tipos = ['cnpj', 'requerimento_adesao', 'carta_intencoes', 'doc_responsavel', 'doc_representantes'];
-  const c = checklistDocumental(cad, tipos.map((t) => ({ tipo_documento: t })), tipos);
+test('com todos os anexos: tudo apresentado, menos aderência', () => {
+  const tipos = ['cnpj', 'carta_intencoes', 'doc_responsavel', 'doc_representantes'];
+  const c = checklistDocumental(cad, tipos.map((t) => ({ tipo_documento: t })));
   expect(c.resumo).toEqual({ apresentado: 9, analista: 3 });
+});
+
+test('documentos faltando e e-mail de solicitação', () => {
+  const f = documentosFaltando(cad, anexosHoje);
+  expect(f.map((x) => x.tipo)).toEqual(['carta_intencoes', 'doc_responsavel', 'doc_representantes']);
+  expect(documentosFaltando(cad, []).length).toBe(8);
+  expect(documentosFaltando(cad, ['cnpj', 'estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica', 'carta_intencoes', 'doc_responsavel', 'doc_representantes'])).toEqual([]);
+  const e = emailPendencias(cad, f);
+  expect(e.para).toBe('contato@coop.example');
+  expect(e.corpo).toContain('O envio do formulário vale como requerimento de adesão');
+  expect(e.corpo).toContain('- Carta de apresentação e intenções');
+  expect(e.corpo).toContain('Continuar cadastro');
+  expect(e.corpo).toContain('ATER-20261211-ABCDEF12');
+  expect(e.corpo).not.toContain('Estatuto');
 });
 
 test('elegibilidade: sem município no PR ou sem equipe fica ausente', () => {

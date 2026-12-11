@@ -15,7 +15,7 @@ import postgres from 'npm:postgres@3.4.5';
 import {
   COLUNAS, FILHAS, ORIGENS, STATUS_DECISAO, digitos, emailBoasVindas, gerarProtocolo, gestores, identidadeDoEmail,
   mascararCNPJ, normalizarEmail, protocoloValido, senhaTemporaria, texto, validarCPF, validarCadastro,
-  apurarParecer, checklistDocumental, textoParecer,
+  apurarParecer, checklistDocumental, documentosFaltando, emailPendencias, textoParecer,
 } from './nucleo.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
@@ -409,13 +409,18 @@ async function adminListar(s: Sessao) {
       (select count(*)::int from rede.equipe q where q.cnpj = e.cnpj) as equipe_total,
       (select count(*)::int from rede.area_atuacao a where a.cnpj = e.cnpj) as municipios_total,
       (select count(*)::int from rede.anexos a where a.cnpj = e.cnpj) as anexos_total,
+      coalesce((select array_agg(a.tipo_documento) from rede.anexos a where a.cnpj = e.cnpj), '{}') as anexos_tipos,
       p.resultado as parecer_resultado, p.emitido_em as parecer_em, (p.cadastro_em < e.atualizado_em) as parecer_desatualizado
     from rede.entidades e
     left join lateral (select resultado, emitido_em, cadastro_em from rede.pareceres x where x.cnpj = e.cnpj
       order by emitido_em desc limit 1) p on true
     order by e.atualizado_em desc`;
   const [contas] = await sql`select count(*) filter (where ativo)::int as ativas, count(*)::int as total from rede.contas`;
-  return { ok: true, entidades, contas };
+  // Documentos a solicitar antes da reunião de homologação (só faz sentido para quem já enviou o formulário).
+  const lista = entidades.map(({ anexos_tipos, ...e }) => ({
+    ...e, docs_faltando: e.status === 'rascunho' ? [] : documentosFaltando(e, anexos_tipos as string[]).map((f) => f.rotulo),
+  }));
+  return { ok: true, entidades: lista, contas };
 }
 
 async function adminDetalhe(s: Sessao, corpo: Record<string, unknown>) {
@@ -438,8 +443,11 @@ async function estadoParecer(c: Record<string, unknown>) {
     from rede.pareceres where cnpj = ${String(c.cnpj)} order by emitido_em desc limit 20`;
   const atual = historico[0] ?? null;
   const desatualizado = atual ? new Date(atual.cadastro_em) < new Date(String(c.atualizado_em)) : false;
+  const faltando = documentosFaltando(c, c.anexos as { tipo_documento: string }[]);
   return {
     checklist,
+    docs_faltando: faltando.map((f) => f.rotulo),
+    email_pendencias: faltando.length && c.status !== 'rascunho' ? emailPendencias(c, faltando) : null,
     parecer: atual ? { ...atual, desatualizado, texto: textoParecer(c, atual) } : null,
     pareceres_anteriores: historico.slice(1).map((p) => ({ emitido_em: p.emitido_em, emitido_por_nome: p.emitido_por_nome, resultado: p.resultado })),
   };
