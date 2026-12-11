@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { chamar, ROTULO_STATUS, type EmailPronto, type EntidadeAdmin } from '../lib/api';
+import { chamar, ROTULO_RESULTADO, ROTULO_STATUS, type EmailPronto, type EntidadeAdmin, type EstadoParecer } from '../lib/api';
 import { EquipeAcessos } from './Equipe';
+import { corResultado, ParecerDocumental } from './Parecer';
 
-const FILTROS = ['pendente_revisao', 'aprovado', 'rejeitado', 'rascunho', 'todas'] as const;
+const FILTROS = ['pendente_revisao', 'homologacao', 'aprovado', 'rejeitado', 'rascunho', 'todas'] as const;
+/** Pauta da reunião: em análise e com parecer parcial em dia (emitido depois da última alteração do cadastro). */
+const naPauta = (e: EntidadeAdmin) => e.status === 'pendente_revisao' && Boolean(e.parecer_resultado) && !e.parecer_desatualizado;
 const corSelo = (s: string) => (s === 'aprovado' ? 'ok' : s === 'rejeitado' ? 'erro' : s === 'rascunho' ? 'neutro' : 'ambar');
 const data = (d: string | null) => (d ? new Date(d).toLocaleDateString('pt-BR') : '');
 const cnpjFmt = (c: string) => c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
@@ -31,7 +34,7 @@ export function PainelDeplan() {
   }
 
   const contagem = useMemo(() => (lista ?? []).reduce<Record<string, number>>((a, e) => ({ ...a, [e.status]: (a[e.status] ?? 0) + 1 }), {}), [lista]);
-  const visiveis = (lista ?? []).filter((e) => filtro === 'todas' || e.status === filtro);
+  const visiveis = (lista ?? []).filter((e) => filtro === 'todas' || (filtro === 'homologacao' ? naPauta(e) : e.status === filtro));
 
   if (!lista) return <section className="cartao"><p className="nota">{erro || 'Carregando as entidades…'}</p></section>;
   return (
@@ -44,7 +47,8 @@ export function PainelDeplan() {
       <div className="filtros" role="tablist">
         {FILTROS.map((f) => (
           <button key={f} type="button" role="tab" aria-selected={filtro === f} className={filtro === f ? 'ativo' : ''} onClick={() => setFiltro(f)}>
-            {f === 'todas' ? `Todas (${lista.length})` : `${ROTULO_STATUS[f]} (${contagem[f] ?? 0})`}
+            {f === 'todas' ? `Todas (${lista.length})` : f === 'homologacao' ? `Aguardando homologação (${lista.filter(naPauta).length})`
+              : `${ROTULO_STATUS[f]} (${contagem[f] ?? 0})`}
           </button>
         ))}
       </div>
@@ -57,6 +61,10 @@ export function PainelDeplan() {
               <strong>{e.nome_fantasia || e.razao_social}</strong> <span className={`selo ${corSelo(e.status)}`}>{ROTULO_STATUS[e.status]}</span>
               <div className="nota">{cnpjFmt(e.cnpj)} · {e.tipo_entidade} · {e.municipio}/{e.uf} · {e.equipe_total} técnico(s) ·
                 {' '}{e.municipios_total} município(s) · {e.anexos_total} anexo(s) · atualizado em {data(e.atualizado_em)}</div>
+              {e.parecer_resultado
+                ? <div className="nota">Parecer parcial: <span className={`selo ${corResultado(e.parecer_resultado)}`}>{ROTULO_RESULTADO[e.parecer_resultado]}</span>
+                    {' '}em {data(e.parecer_em)}{e.parecer_desatualizado ? ' · desatualizado (o cadastro mudou depois)' : ''}</div>
+                : e.status === 'pendente_revisao' && <div className="nota">Parecer parcial: ainda não emitido</div>}
               {e.decidido_em && <div className="nota">Decisão em {data(e.decidido_em)} ({e.decidido_por}){e.decisao_obs ? `: ${e.decisao_obs}` : ''}</div>}
             </div>
             <button type="button" className="botao-pequeno" onClick={() => setAberta(aberta === e.cnpj ? null : e.cnpj)}>
@@ -77,6 +85,7 @@ type Cadastro = Record<string, unknown> & {
 
 function Detalhe({ ent, aoDecidir }: { ent: EntidadeAdmin; aoDecidir: () => void }) {
   const [cad, setCad] = useState<Cadastro | null>(null);
+  const [parecer, setParecer] = useState<EstadoParecer | null>(null);
   const [obs, setObs] = useState('');
   const [email, setEmail] = useState<EmailPronto | null>(null);
   const [msg, setMsg] = useState('');
@@ -84,7 +93,7 @@ function Detalhe({ ent, aoDecidir }: { ent: EntidadeAdmin; aoDecidir: () => void
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    chamar<{ cadastro: Cadastro }>('admin_detalhe', { cnpj: ent.cnpj }).then((r) => setCad(r.cadastro)).catch((e) => setErro(e.message));
+    chamar<EstadoParecer & { cadastro: Cadastro }>('admin_detalhe', { cnpj: ent.cnpj }).then((r) => { setCad(r.cadastro); setParecer(r); }).catch((e) => setErro(e.message));
     if (ent.status === 'aprovado') chamar<{ email: EmailPronto }>('admin_email', { cnpj: ent.cnpj }).then((r) => setEmail(r.email)).catch(() => {});
   }, [ent.cnpj, ent.status]);
 
@@ -120,9 +129,16 @@ function Detalhe({ ent, aoDecidir }: { ent: EntidadeAdmin; aoDecidir: () => void
 
       <EquipeAcessos cnpj={ent.cnpj} nome={ent.nome_fantasia || ent.razao_social} />
 
+      {ent.status !== 'rascunho' && parecer && <ParecerDocumental cnpj={ent.cnpj} inicial={parecer} aoEmitir={aoDecidir} />}
+
       {ent.status !== 'rascunho' && (
         <div className="decisao">
-          <label className="campo">Observação (obrigatória para rejeitar; o responsável não vê)
+          <h4>Homologação</h4>
+          <p className="nota">A homologação da adesão cabe à Seab em conjunto com o Cedraf (Res. SEAB nº 47/2026, Anexo I, item 6).
+            Registre a decisão depois da reunião e anote na observação a reunião e a ata.</p>
+          {ent.status === 'pendente_revisao' && (!ent.parecer_resultado || ent.parecer_desatualizado) && (
+            <p className="aviso-caixa">{ent.parecer_resultado ? 'O parecer parcial está desatualizado: o cadastro mudou depois dele.' : 'Ainda não há parecer parcial emitido para este cadastro.'}</p>)}
+          <label className="campo">Observação: reunião, ata e motivo (obrigatória para rejeitar; o responsável não vê)
             <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} maxLength={1000} />
           </label>
           <div className="botoes">

@@ -81,11 +81,26 @@ create table if not exists rede.contas (
 create table if not exists rede.tentativas (chave text not null, quando timestamptz not null default now());
 create index if not exists tentativas_chave on rede.tentativas (chave, quando);
 
+-- Parecer parcial da análise documental (Res. SEAB 47/2026, Anexo V). Histórico: cada emissão é uma linha nova.
+-- Subsidia a homologação na reunião Seab/Cedraf; NÃO altera o status da entidade (isso é admin_decidir).
+-- cadastro_em guarda o atualizado_em do cadastro analisado: se a entidade editar depois, o parecer fica desatualizado.
+create table if not exists rede.pareceres (
+  id bigint generated always as identity primary key,
+  cnpj text not null references rede.entidades on delete cascade,
+  emitido_em timestamptz not null default now(),
+  emitido_por text not null, emitido_por_nome text not null default '',
+  cadastro_em timestamptz not null,
+  resultado text not null check (resultado in ('favoravel', 'pendencias', 'desfavoravel')),
+  itens jsonb not null,
+  consideracoes text not null default ''
+);
+create index if not exists pareceres_cnpj on rede.pareceres (cnpj, emitido_em desc);
+
 do $$
 declare t text;
 begin
   foreach t in array array['entidades','telefones','area_atuacao','equipe','imoveis','veiculos','eq_informatica',
-                           'eq_rede','eq_extensionista','anexos','log','admins','contas','tentativas'] loop
+                           'eq_rede','eq_extensionista','anexos','log','admins','contas','tentativas','pareceres'] loop
     execute format('alter table rede.%I enable row level security', t);
     execute format('revoke all on rede.%I from public, anon, authenticated', t);
   end loop;

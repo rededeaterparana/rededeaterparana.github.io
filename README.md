@@ -18,6 +18,7 @@ Banco de dados: Supabase (projeto dos Arranjos, schema `rede`, fora da Data API)
 Anexos: pasta privada no Google Drive, gravados pela ponte do Apps Script.
 Login: Auth do DGP-Comando (c2-parana); a mesma senha vale na Rede e no DGP-Comando.
 Detalhes, fluxo de aprovação e operação: `docs/login-rede.md`.
+Parecer parcial da análise documental (Res. SEAB 47/2026, Anexo V): `docs/parecer-documental.md`.
 
 ## Por que esta arquitetura
 

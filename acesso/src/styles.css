@@ -442,6 +442,34 @@ code.senha { font-size: 1.05rem; padding: 2px 6px; background: var(--terra-50); 
 .lista-simples { padding-left: 18px; }
 .lista-simples li { margin-bottom: 6px; }
 
+/* Parecer parcial da análise documental (Res. SEAB 47/2026, Anexo V) */
+.parecer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--borda); }
+.parecer h4, .decisao h4 { margin: 0 0 6px; }
+.parecer-atual { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--borda-forte); border-left-width: 4px; border-radius: var(--raio); background: var(--superficie); font-size: 0.9rem; }
+.parecer-atual.ok { border-left-color: var(--terra-500); }
+.parecer-atual.ambar { border-left-color: var(--ambar-borda); }
+.parecer-atual.erro { border-left-color: var(--erro); }
+.parecer-atual .botoes { margin-top: 8px; }
+.aviso { color: var(--ambar); }
+.aviso-caixa { padding: 8px 12px; background: var(--ambar-fundo); border: 1px solid var(--ambar-borda); border-radius: var(--raio); color: var(--ambar); font-size: 0.88rem; }
+.checklist { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.86rem; background: var(--superficie); }
+.checklist th, .checklist td { padding: 7px 8px; border-bottom: 1px solid var(--borda); text-align: left; vertical-align: top; }
+.checklist thead th { font-size: 0.78rem; color: var(--tinta-suave); text-transform: uppercase; letter-spacing: 0.03em; }
+.checklist tr.secao th { background: var(--terra-50); color: var(--terra-900); font-size: 0.85rem; }
+.checklist tr.falta td { background: var(--erro-fundo); }
+.checklist .selo { margin-left: 0; }
+.checklist .nota { margin-top: 3px; font-size: 0.78rem; }
+.checklist td.sim-nao { white-space: nowrap; }
+.checklist td.sim-nao { min-width: 120px; }
+.checklist td.sim-nao label { display: inline-flex; align-items: center; gap: 4px; margin: 0 10px 0 0; font-weight: 400; cursor: pointer; }
+.checklist td.sim-nao input[type="radio"] { width: auto; margin: 0; }
+.checklist input[type="text"] { width: 100%; min-width: 140px; }
+@media (max-width: 720px) {
+  .checklist thead { display: none; }
+  .checklist tr, .checklist td { display: block; border: 0; }
+  .checklist tbody tr:not(.secao) { border-bottom: 1px solid var(--borda); padding: 6px 0; }
+}
+
 @media (max-width: 720px) {
   .linha-entidade, .linha-topo { flex-direction: column; }
   .dados { grid-template-columns: 1fr; }

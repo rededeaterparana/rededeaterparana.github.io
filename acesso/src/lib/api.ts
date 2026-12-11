@@ -14,7 +14,8 @@ async function postar<T extends Resposta>(corpo: Record<string, unknown>): Promi
   });
   let j: T;
   try { j = (await r.json()) as T; } catch { throw new Error('Resposta inválida do servidor.'); }
-  if (j._status !== 200 || j.ok === false) throw new Error(j.erro || 'Não foi possível concluir.');
+  // Os campos extras do erro (por exemplo, itens do parecer sem decisão) seguem junto, para a tela marcar.
+  if (j._status !== 200 || j.ok === false) throw Object.assign(new Error(j.erro || 'Não foi possível concluir.'), { itens: j.itens });
   return j;
 }
 
@@ -45,7 +46,28 @@ export interface EntidadeAdmin {
   status: string; email: string; responsavel_nome: string; criado_em: string; atualizado_em: string;
   decidido_em: string | null; decidido_por: string | null; decisao_obs: string;
   equipe_total: number; municipios_total: number; anexos_total: number;
+  parecer_resultado: Resultado | null; parecer_em: string | null; parecer_desatualizado: boolean | null;
 }
+
+// ─── Parecer parcial (Res. SEAB 47/2026, Anexo V) ──────────────────────────────────────────────
+export type Resultado = 'favoravel' | 'pendencias' | 'desfavoravel';
+export interface ItemChecklist {
+  id: string; secao: string; rotulo: string; base: string;
+  situacao: 'apresentado' | 'ausente' | 'nao_solicitado' | 'analista'; detalhe: string;
+}
+export interface ItemParecer extends ItemChecklist { decisao: 'sim' | 'nao'; nota: string; elegibilidade: boolean }
+export interface Parecer {
+  id: number; emitido_em: string; emitido_por: string; emitido_por_nome: string; cadastro_em: string;
+  resultado: Resultado; itens: ItemParecer[]; consideracoes: string; desatualizado: boolean; texto: string;
+}
+export interface EstadoParecer extends Resposta {
+  checklist: { itens: ItemChecklist[]; complementares: { tipo: string; rotulo: string; anexado: boolean }[]; resumo: Record<string, number> };
+  parecer: Parecer | null;
+  pareceres_anteriores: { emitido_em: string; emitido_por_nome: string; resultado: Resultado }[];
+}
+export const ROTULO_RESULTADO: Record<Resultado, string> = {
+  favoravel: 'Favorável à homologação', pendencias: 'Com pendências documentais', desfavoravel: 'Desfavorável à homologação',
+};
 
 export const ROTULO_STATUS: Record<string, string> = {
   rascunho: 'Rascunho', pendente_revisao: 'Em análise', aprovado: 'Aprovada', rejeitado: 'Rejeitada',

@@ -179,3 +179,162 @@ export function formatarCNPJ(c) {
 }
 
 export const STATUS_DECISAO = ['aprovado', 'rejeitado', 'pendente_revisao'];
+
+// ─── Parecer documental (Resolução SEAB nº 47/2026, Anexo V: check-list de adesão de entidades) ──────
+// O sistema não lê o conteúdo dos PDFs no Drive. A verificação automática só diz se o documento foi
+// apresentado e se o número informado é válido; quem decide "Sim" ou "Não" em cada item é o analista,
+// como pede o rodapé do Anexo V ("nome do responsável pela análise documental").
+
+/** Documentos que o formulário público pede hoje (form/src/App.tsx, TIPOS_ANEXO). Manter em sincronia. */
+export const TIPOS_ANEXO_FORMULARIO = ['cnpj', 'estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica', 'relacao_associados'];
+
+export const ROTULO_ANEXO = {
+  cnpj: 'Comprovante de inscrição no CNPJ',
+  estatuto: 'Estatuto ou contrato social',
+  ata_eleicao: 'Ata da última eleição/posse da diretoria',
+  comprovante_endereco: 'Comprovante de endereço da sede',
+  equipe_tecnica: 'Documentos da equipe técnica',
+  relacao_associados: 'Relação de associados',
+  requerimento_adesao: 'Requerimento de adesão (Anexo IV)',
+  carta_intencoes: 'Carta de apresentação e intenções',
+  doc_responsavel: 'RG e CPF do responsável pela entidade',
+  doc_representantes: 'RG, CPF e formação dos representantes na Rede',
+};
+
+const RES47 = 'Res. SEAB 47/2026';
+
+/**
+ * Itens avaliados. `secao` agrupa como no Anexo V; `elegibilidade` marca o que, se negado, torna o parecer
+ * desfavorável (não é entidade de ATER atuante no Paraná). Os demais, se negados, viram pendência sanável.
+ */
+export const ITENS_PARECER = [
+  { id: 'E', secao: 'Elegibilidade', rotulo: 'Entidade de ATER atuante no Estado do Paraná', base: `${RES47}, Anexo I, item 5`, elegibilidade: true },
+  { id: '1', secao: 'Requerimento', rotulo: 'Requerimento de adesão', base: `${RES47}, Anexo V, item 1`, anexo: 'requerimento_adesao' },
+  { id: '2', secao: 'Requerimento', rotulo: 'Carta de apresentação e intenções', base: `${RES47}, Anexo V, item 2`, anexo: 'carta_intencoes' },
+  { id: '3.1', secao: 'Documentos da entidade e de seu representante legal', rotulo: 'CNPJ', base: `${RES47}, Anexo V, item 3.1`, anexo: 'cnpj' },
+  { id: '3.2', secao: 'Documentos da entidade e de seu representante legal', rotulo: 'RG do responsável pela entidade', base: `${RES47}, Anexo V, item 3.2`, anexo: 'doc_responsavel' },
+  { id: '3.3', secao: 'Documentos da entidade e de seu representante legal', rotulo: 'CPF do responsável pela entidade', base: `${RES47}, Anexo V, item 3.3`, anexo: 'doc_responsavel' },
+  { id: '4.1', secao: 'Identificação dos representantes da entidade na Rede', rotulo: 'RG', base: `${RES47}, Anexo V, item 4.1`, anexo: 'doc_representantes' },
+  { id: '4.2', secao: 'Identificação dos representantes da entidade na Rede', rotulo: 'CPF', base: `${RES47}, Anexo V, item 4.2`, anexo: 'doc_representantes' },
+  { id: '4.3', secao: 'Identificação dos representantes da entidade na Rede', rotulo: 'Atividade/formação profissional', base: `${RES47}, Anexo V, item 4.3`, anexo: 'doc_representantes' },
+  { id: '5.1', secao: 'Aderência à Rede', rotulo: 'Com as premissas da Rede', base: `${RES47}, Anexo V, item 5.1`, aderencia: true },
+  { id: '5.2', secao: 'Aderência à Rede', rotulo: 'Com os objetivos da Rede', base: `${RES47}, Anexo V, item 5.2`, aderencia: true },
+  { id: '5.3', secao: 'Aderência à Rede', rotulo: 'Com as ações e atividades da Rede', base: `${RES47}, Anexo V, item 5.3`, aderencia: true },
+];
+
+export const DECISOES_ITEM = ['sim', 'nao'];
+export const RESULTADOS_PARECER = ['favoravel', 'pendencias', 'desfavoravel'];
+export const ROTULO_RESULTADO = {
+  favoravel: 'Favorável à homologação',
+  pendencias: 'Com pendências documentais',
+  desfavoravel: 'Desfavorável à homologação',
+};
+
+/**
+ * Verificação automática de um item: { situacao, detalhe }.
+ * situacao: 'apresentado' | 'ausente' | 'nao_solicitado' | 'analista'
+ *  - apresentado: o documento está anexado (e o número informado, quando há, é válido). Não quer dizer conforme.
+ *  - ausente: o formulário pede o documento (ou o dado), mas ele não veio ou é inválido.
+ *  - nao_solicitado: o formulário ainda não pede esse documento; a entidade não teve como apresentá-lo.
+ *  - analista: só a leitura humana decide (aderência).
+ */
+function verificarItem(item, cad, temAnexo, coletados) {
+  const anexoInfo = (tipo) => {
+    if (temAnexo(tipo)) return { ok: true, txt: `${ROTULO_ANEXO[tipo]}: anexado` };
+    if (coletados.includes(tipo)) return { ok: false, txt: `${ROTULO_ANEXO[tipo]}: não anexado` };
+    return { ok: null, txt: `${ROTULO_ANEXO[tipo] ?? tipo}: o formulário não pede este documento` };
+  };
+  const area = Array.isArray(cad.area_atuacao) ? cad.area_atuacao : [];
+  const equipe = Array.isArray(cad.equipe) ? cad.equipe : [];
+
+  if (item.id === 'E') {
+    const pr = area.filter((a) => String(a?.uf ?? '').toUpperCase() === 'PR').length;
+    const det = `${pr} município(s) de atuação no PR; ${equipe.length} técnico(s) na equipe; tipo: ${cad.tipo_entidade || 'não informado'}`;
+    return { situacao: pr > 0 && equipe.length > 0 ? 'apresentado' : 'ausente', detalhe: det };
+  }
+  if (item.aderencia) {
+    const carta = anexoInfo('carta_intencoes');
+    return { situacao: 'analista', detalhe: `Avaliar pela carta de apresentação e intenções. ${carta.txt}.` };
+  }
+  if (item.id === '3.1') {
+    const valido = validarCNPJ(cad.cnpj);
+    const a = anexoInfo('cnpj');
+    const det = `CNPJ ${formatarCNPJ(cad.cnpj)} ${valido ? 'com dígito verificador válido' : 'INVÁLIDO'}; ${a.txt}`;
+    return { situacao: valido && a.ok ? 'apresentado' : 'ausente', detalhe: det };
+  }
+  if (item.id === '3.3') {
+    const valido = validarCPF(cad.responsavel_cpf);
+    const a = anexoInfo('doc_responsavel');
+    const det = `CPF do responsável informado ${valido ? 'com dígito verificador válido' : 'ausente ou inválido'}; ${a.txt}`;
+    if (!valido) return { situacao: 'ausente', detalhe: det };
+    return { situacao: a.ok ? 'apresentado' : a.ok === false ? 'ausente' : 'nao_solicitado', detalhe: det };
+  }
+  const a = anexoInfo(item.anexo);
+  return { situacao: a.ok ? 'apresentado' : a.ok === false ? 'ausente' : 'nao_solicitado', detalhe: a.txt };
+}
+
+/** Documentos que o formulário pede e que não entram no Anexo V (para o analista ver o que veio). */
+const COMPLEMENTARES = ['estatuto', 'ata_eleicao', 'comprovante_endereco', 'equipe_tecnica', 'relacao_associados'];
+
+/**
+ * Check-list objetivo do cadastro. `cad` traz os campos da entidade e as listas area_atuacao e equipe;
+ * `anexos` é a lista de { tipo_documento }. Devolve { itens, complementares, resumo }.
+ */
+export function checklistDocumental(cad, anexos, coletados = TIPOS_ANEXO_FORMULARIO) {
+  const tipos = new Set((anexos ?? []).map((a) => a?.tipo_documento));
+  const temAnexo = (t) => tipos.has(t);
+  const itens = ITENS_PARECER.map((it) => ({ ...it, ...verificarItem(it, cad ?? {}, temAnexo, coletados) }));
+  const complementares = COMPLEMENTARES.map((t) => ({ tipo: t, rotulo: ROTULO_ANEXO[t], anexado: temAnexo(t) }));
+  const resumo = itens.reduce((a, i) => ({ ...a, [i.situacao]: (a[i.situacao] ?? 0) + 1 }), {});
+  return { itens, complementares, resumo };
+}
+
+/**
+ * Valida as decisões do analista e calcula o resultado do parecer parcial.
+ * `decisoes`: { [id]: { decisao: 'sim'|'nao', nota?: string } }. Todo item precisa de decisão;
+ * "Não" exige nota (o que falta ou o que está errado), porque é ela que vira a pendência na reunião.
+ * Devolve { erro, itens? } ou { resultado, itens, pendencias }.
+ */
+export function apurarParecer(checklist, decisoes) {
+  const d = decisoes && typeof decisoes === 'object' ? decisoes : {};
+  const itens = checklist.itens.map((it) => {
+    const x = d[it.id] ?? {};
+    const decisao = DECISOES_ITEM.includes(x.decisao) ? x.decisao : null;
+    return { id: it.id, secao: it.secao, rotulo: it.rotulo, base: it.base, situacao: it.situacao, detalhe: it.detalhe,
+      elegibilidade: Boolean(it.elegibilidade), decisao, nota: texto(x.nota, 500) };
+  });
+  const semDecisao = itens.filter((i) => !i.decisao).map((i) => i.id);
+  if (semDecisao.length) return { erro: 'Marque Sim ou Não em todos os itens.', itens: semDecisao };
+  const semNota = itens.filter((i) => i.decisao === 'nao' && !i.nota).map((i) => i.id);
+  if (semNota.length) return { erro: 'Explique na nota cada item marcado como Não.', itens: semNota };
+  const negados = itens.filter((i) => i.decisao === 'nao');
+  const resultado = negados.some((i) => i.elegibilidade) ? 'desfavoravel' : negados.length ? 'pendencias' : 'favoravel';
+  return { resultado, itens, pendencias: negados.map((i) => `${i.id} ${i.rotulo}: ${i.nota}`) };
+}
+
+/** Texto do parecer parcial, para a pauta da reunião de homologação (Seab/Cedraf). */
+export function textoParecer(ent, parecer) {
+  const nome = ent.nome_fantasia || ent.razao_social;
+  const data = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' }).format(new Date(parecer.emitido_em));
+  const linhas = [
+    'PARECER PARCIAL DE ANÁLISE DOCUMENTAL',
+    'Adesão de entidade à Rede Paranaense de ATER (Resolução SEAB nº 47/2026, Anexo V)',
+    '',
+    `Entidade: ${ent.razao_social}${ent.nome_fantasia && ent.nome_fantasia !== ent.razao_social ? ` (${ent.nome_fantasia})` : ''}`,
+    `CNPJ: ${formatarCNPJ(ent.cnpj)} · Protocolo: ${ent.protocolo} · ${ent.municipio}/${ent.uf}`,
+    '',
+    `Resultado: ${ROTULO_RESULTADO[parecer.resultado]}`,
+    '',
+    'Itens verificados:',
+    ...parecer.itens.map((i) => `- ${i.id} ${i.rotulo}: ${i.decisao === 'sim' ? 'Sim' : 'Não'}${i.nota ? ` (${i.nota})` : ''}`),
+  ];
+  if (parecer.consideracoes) linhas.push('', 'Considerações:', parecer.consideracoes);
+  linhas.push(
+    '',
+    `Este parecer é parcial e subsidia a homologação da adesão de ${nome}, que cabe à Seab em conjunto com o Cedraf (Resolução SEAB nº 47/2026, Anexo I, itens 6 e 7).`,
+    '',
+    `Responsável pela análise documental: ${parecer.emitido_por_nome || parecer.emitido_por}`,
+    `Data: ${data}`,
+  );
+  return linhas.join('\n');
+}

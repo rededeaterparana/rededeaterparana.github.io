@@ -15,6 +15,7 @@ import postgres from 'npm:postgres@3.4.5';
 import {
   COLUNAS, FILHAS, ORIGENS, STATUS_DECISAO, digitos, emailBoasVindas, gerarProtocolo, gestores, identidadeDoEmail,
   mascararCNPJ, normalizarEmail, protocoloValido, senhaTemporaria, texto, validarCPF, validarCadastro,
+  apurarParecer, checklistDocumental, textoParecer,
 } from './nucleo.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
@@ -407,8 +408,12 @@ async function adminListar(s: Sessao) {
       e.responsavel_nome, e.criado_em, e.atualizado_em, e.decidido_em, e.decidido_por, e.decisao_obs,
       (select count(*)::int from rede.equipe q where q.cnpj = e.cnpj) as equipe_total,
       (select count(*)::int from rede.area_atuacao a where a.cnpj = e.cnpj) as municipios_total,
-      (select count(*)::int from rede.anexos a where a.cnpj = e.cnpj) as anexos_total
-    from rede.entidades e order by e.atualizado_em desc`;
+      (select count(*)::int from rede.anexos a where a.cnpj = e.cnpj) as anexos_total,
+      p.resultado as parecer_resultado, p.emitido_em as parecer_em, (p.cadastro_em < e.atualizado_em) as parecer_desatualizado
+    from rede.entidades e
+    left join lateral (select resultado, emitido_em, cadastro_em from rede.pareceres x where x.cnpj = e.cnpj
+      order by emitido_em desc limit 1) p on true
+    order by e.atualizado_em desc`;
   const [contas] = await sql`select count(*) filter (where ativo)::int as ativas, count(*)::int as total from rede.contas`;
   return { ok: true, entidades, contas };
 }
@@ -421,7 +426,40 @@ async function adminDetalhe(s: Sessao, corpo: Record<string, unknown>) {
   c.anexos = await sql`select tipo_documento, nome_arquivo, drive_file_id, tamanho_bytes, criado_em from rede.anexos where cnpj = ${cnpj} order by seq`;
   const eq = await equipe(s, { cnpj });
   await log('admin_detalhe', cnpj, '', { quem: s.quem });
-  return { ok: true, cadastro: c, pessoas: eq.pessoas };
+  return { ok: true, cadastro: c, pessoas: eq.pessoas, ...(await estadoParecer(c)) };
+}
+
+// ─── Parecer parcial da análise documental (Res. SEAB 47/2026, Anexo V) ──────────────────────────
+// Só lê e grava rede.pareceres: não muda o status nem mexe nas contas. A homologação continua em admin_decidir,
+// depois da reunião Seab/Cedraf.
+async function estadoParecer(c: Record<string, unknown>) {
+  const checklist = checklistDocumental(c, c.anexos as { tipo_documento: string }[]);
+  const historico = await sql`select id, emitido_em, emitido_por, emitido_por_nome, cadastro_em, resultado, itens, consideracoes
+    from rede.pareceres where cnpj = ${String(c.cnpj)} order by emitido_em desc limit 20`;
+  const atual = historico[0] ?? null;
+  const desatualizado = atual ? new Date(atual.cadastro_em) < new Date(String(c.atualizado_em)) : false;
+  return {
+    checklist,
+    parecer: atual ? { ...atual, desatualizado, texto: textoParecer(c, atual) } : null,
+    pareceres_anteriores: historico.slice(1).map((p) => ({ emitido_em: p.emitido_em, emitido_por_nome: p.emitido_por_nome, resultado: p.resultado })),
+  };
+}
+
+async function adminParecer(s: Sessao, corpo: Record<string, unknown>) {
+  exigirAdmin(s);
+  const cnpj = digitos(corpo.cnpj);
+  const c = await cadastroCompleto(cnpj);
+  if (!c) throw new Falha(404, 'Entidade não encontrada.');
+  if (c.status === 'rascunho') throw new Falha(409, 'O cadastro ainda está em rascunho: a entidade não enviou.');
+  c.anexos = await sql`select tipo_documento from rede.anexos where cnpj = ${cnpj} order by seq`;
+  // O check-list é recalculado aqui: o navegador manda só as decisões do analista, nunca a situação automática.
+  const ap = apurarParecer(checklistDocumental(c, c.anexos as { tipo_documento: string }[]), corpo.decisoes);
+  if (ap.erro) throw new Falha(400, ap.erro, { itens: ap.itens });
+  const consideracoes = texto(corpo.consideracoes, 2000);
+  await sql`insert into rede.pareceres (cnpj, emitido_por, emitido_por_nome, cadastro_em, resultado, itens, consideracoes)
+    values (${cnpj}, ${s.quem}, ${texto(s.nome, 150)}, ${c.atualizado_em as string}, ${ap.resultado}, ${sql.json(ap.itens)}, ${consideracoes})`;
+  await log('parecer_' + ap.resultado, cnpj, `${ap.pendencias.length} pendência(s)`, { quem: s.quem });
+  return { ok: true, ...(await estadoParecer(c)) };
 }
 
 /** Ressincroniza as contas de todas as entidades (usar depois de ligar a ponte com o c2). */
@@ -495,6 +533,7 @@ Deno.serve(async (req) => {
       admin_listar: () => adminListar(s),
       admin_detalhe: () => adminDetalhe(s, corpo),
       admin_decidir: () => adminDecidir(s, corpo),
+      admin_parecer: () => adminParecer(s, corpo),
       admin_sincronizar: () => adminSincronizar(s),
       admin_email: async () => { exigirAdmin(s); return { ok: true, email: await adminEmail(digitos(corpo.cnpj)) }; },
     };
