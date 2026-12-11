@@ -87,9 +87,15 @@ function scram(senha: string) {
 }
 
 /** URL de conexão do papel rede_contas no c2 (mesmo host do C2_DB_URL). */
+/** Conexão de administrador do c2: .env local ou dos Arranjos. */
+function c2Admin(): string | undefined {
+  return lerEnv(ENV_LOCAL).C2_DB_URL || lerEnv(ENV_ARRANJOS).C2_DB_URL;
+}
+
 export function urlPapelC2(): string {
-  const c2 = lerEnv(ENV_ARRANJOS).C2_DB_URL;
-  if (!c2) throw new Error('Falta C2_DB_URL no .env dos Arranjos');
+  // Mesmo host/pooler da conexão de admin ou, na falta dela, da ponte dos Arranjos (papel arranjos_senha).
+  const c2 = c2Admin() || lerEnv(ENV_ARRANJOS).C2_SENHA_URL;
+  if (!c2) throw new Error('Falta C2_DB_URL (ou C2_SENHA_URL) para montar a conexão do papel');
   const origem = new URL(c2);
   const ref = origem.username.split('.')[1] || origem.hostname.split('.')[1];
   const papel = new URL(c2);
@@ -98,14 +104,27 @@ export function urlPapelC2(): string {
   return papel.toString();
 }
 
+/** SQL pronto para colar no SQL Editor do c2 (senha do papel já como verificador SCRAM; arquivo fora do Git). */
+function gerarSqlC2() {
+  const destino = path.join(RAIZ, 'supabase', 'c2_rede_contas.pronto.local.sql');
+  fs.writeFileSync(destino, fs.readFileSync(path.join(RAIZ, 'supabase', 'c2_rede_contas.sql'), 'utf8')
+    .replace("password '__VERIFICADOR__'", "password '" + scram(segredosRede().REDE_C2_SENHA) + "'"));
+  console.log('gerado: ' + destino);
+}
+
 async function ponteC2() {
   const s = segredosRede();
-  const admin = postgres(lerEnv(ENV_ARRANJOS).C2_DB_URL, { prepare: false, max: 1, ssl: 'require' });
+  const url = c2Admin();
+  if (url) {
+  const admin = postgres(url, { prepare: false, max: 1, ssl: 'require' });
   try {
-    const ddl = fs.readFileSync(path.join(RAIZ, 'supabase', 'c2_rede_contas.sql'), 'utf8').replace('__VERIFICADOR__', scram(s.REDE_C2_SENHA));
+    const ddl = fs.readFileSync(path.join(RAIZ, 'supabase', 'c2_rede_contas.sql'), 'utf8').replace("password '__VERIFICADOR__'", "password '" + scram(s.REDE_C2_SENHA) + "'");
     await admin.unsafe(ddl);
     console.log('c2-parana: schema rede e papel rede_contas criados');
   } finally { await admin.end(); }
+  } else {
+    console.log('sem C2_DB_URL: confiro se o papel já foi criado pelo SQL Editor (gerar-sql-c2)');
+  }
 
   const papel = postgres(urlPapelC2(), { prepare: false, max: 1, ssl: 'require' });
   try {
@@ -147,6 +166,7 @@ if (import.meta.main) {
   else if (cmd === 'deploy') await deploy();
   else if (cmd === 'ponte-c2') await ponteC2();
   else if (cmd === 'segredos') await segredos();
+  else if (cmd === 'gerar-sql-c2') gerarSqlC2();
   else if (cmd === 'ponte-apps-script') console.log(JSON.stringify(await chamarPonte('inicializar')));
   else console.log(fs.readFileSync(import.meta.path, 'utf8').split('\n').slice(0, 7).join('\n'));
   process.exit(0);
