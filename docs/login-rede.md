@@ -19,7 +19,7 @@ Pedido do Avner em 2026-12-11.
 | `acesso/` | rededeaterparana.github.io/acesso/ | login, primeiro acesso, equipe e senhas, painel da DEPLAN |
 | Edge Function `rede` | Supabase Arranjos (`cviaqajhzdvvykbdimyr`) | todo o backend; único caminho até o schema `rede` |
 | schema `rede` | Supabase Arranjos | entidades, filhas, log, `admins` (matrículas da DEPLAN), `contas` |
-| papel `rede_contas` | c2-parana (`supabase/c2_rede_contas.sql`) | cria a conta `<cpf>@rede-ater.local` e liga ou desliga `datageo` e `datageo_externo`; não lê nenhuma tabela |
+| papel `rede_contas` | c2-parana (`supabase/c2_rede_contas.sql`, aplicado em 2026-12-11 pelo SQL Editor) | cria a conta `<cpf>@rede-ater.local` e liga ou desliga `datageo` e `datageo_externo`; não lê nenhuma tabela |
 | `Ponte.gs` | Apps Script | reCAPTCHA (o segredo fica no Google), anexos no Drive, exportação, congelamento |
 
 **Fluxo.**
@@ -56,5 +56,5 @@ bun test supabase/functions/rede                             # testes do núcleo
 | C3 | Rascunho, carregar, envio completo e anexo de 3 MB pela função nova | teste no domínio da Rede com reCAPTCHA real |
 | C4 | Defesas: origem, anti-bot, honeypot, sessão inválida, CNPJ alheio sem protocolo | respostas 403/400/401/409 |
 | C5 | Primeiro acesso recusado para entidade pendente e para CPF ligado a outra entidade | teste com entidade atacante fictícia |
-| C6 | Conta criada por SQL faz login de verdade; entidade pendente não entra; técnico removido perde o acesso | **pendente**: depende da ponte com o c2 |
-| C7 | Login por CPF no DGP-Comando | testes unitários no datageo-command; publicação pendente junto com C6 |
+| C6 | Conta criada por SQL faz login de verdade; entidade pendente não entra; técnico removido perde o acesso | 2026-12-11: conta criada por SQL entrou no /acesso/; técnico B entrou como externo (bucket privado e getec_extensao_pr negados, chave pública lida); B revogado ao sair da equipe; responsável perdeu a leitura ao voltar para análise. Contas de teste apagadas |
+| C7 | Login por CPF no DGP-Comando | testes do datageo-command (3.053 ok); publicado em 2026-12-11 (commit 29d5c05), bundle com o mapeamento verificado |
