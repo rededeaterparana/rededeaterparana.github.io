@@ -29,6 +29,7 @@ export function Layout() {
             <a href="../form/">Formulário de adesão</a>
             <a href="../painel/" className="ativo" aria-current="page">Painel</a>
             <a href="../legislacao.html">Legislação</a>
+            <a href="../acesso/">Acesso</a>
           </div>
         </div>
       </nav>

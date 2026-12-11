@@ -173,6 +173,7 @@ export function App() {
             <a href="../form/" className="ativo" aria-current="page">Formulário de adesão</a>
             <a href="../painel/">Painel</a>
             <a href="../legislacao.html">Legislação</a>
+            <a href="../acesso/">Acesso</a>
           </div>
         </div>
       </nav>
