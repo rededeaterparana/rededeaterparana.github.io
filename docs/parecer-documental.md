@@ -60,7 +60,11 @@ Situação em 2026-12-11 (leitura do banco): as 10 entidades em análise precisa
 | P9 | Entidade que já enviou completa só os documentos novos sem perder dados nem anexos | código: `salvar` mantém anexos de outros tipos; formulário conta os enviados | ⚠️ por leitura de código; falta reenvio real com reCAPTCHA |
 | P7 | Emitir o parecer não muda status nem contas | código: `adminParecer` só faz insert em `rede.pareceres` | ⚠️ por leitura de código; falta o teste real (P6) |
 
-## Publicação (pendente do ok do Avner)
+## Publicação
+
+Publicado em 2026-12-11 com o ok do Avner: schema (rede.pareceres criada), função rede v5 e Pages (formulário, acesso e legislação conferidos no ar). Rotas admin recusam sessão inválida (401).
+
+Para republicar:
 
 ```bash
 bun scripts/rede-supabase.ts sql supabase/schema.sql   # cria rede.pareceres (idempotente, só acréscimo)
