@@ -12,14 +12,14 @@
     <meta property="og:locale" content="pt_BR" />
     <meta name="twitter:card" content="summary_large_image" />
     <!--
-      CSP estrita. connect-src precisa permitir o domínio do Apps Script.
+      CSP estrita. connect-src libera a Edge Function "rede" (Supabase).
       script-src libera reCAPTCHA. Sem inline scripts/styles (Vite extrai tudo).
     -->
     <meta http-equiv="Content-Security-Policy" content="
       default-src 'self';
       script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/;
       frame-src https://www.google.com/recaptcha/;
-      connect-src 'self' https://script.google.com https://script.googleusercontent.com https://viacep.com.br;
+      connect-src 'self' https://cviaqajhzdvvykbdimyr.supabase.co https://viacep.com.br;
       img-src 'self' data:;
       style-src 'self' 'unsafe-inline';
       font-src 'self' data:;

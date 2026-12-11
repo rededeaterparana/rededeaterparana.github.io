@@ -1,7 +1,7 @@
 import type { Entidade } from '../schema/entidade';
 import { executarRecaptcha } from './recaptcha';
 
-const API_URL = import.meta.env.VITE_API_URL as string;
+const API_URL = (import.meta.env.VITE_API_URL as string) || 'https://cviaqajhzdvvykbdimyr.supabase.co/functions/v1/rede';
 
 const TIPOS_PERMITIDOS = ['application/pdf', 'image/jpeg', 'image/png'];
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -66,7 +66,7 @@ export interface RespostaCarregar {
 async function postar<T>(payload: Record<string, unknown>, acaoRecaptcha: string): Promise<T> {
   if (!API_URL) throw new Error('VITE_API_URL não configurado');
   const recaptcha_token = await executarRecaptcha(acaoRecaptcha);
-  // text/plain evita preflight CORS — Apps Script aceita JSON cru.
+  // text/plain evita preflight CORS; a Edge Function "rede" lê o JSON cru.
   const r = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },

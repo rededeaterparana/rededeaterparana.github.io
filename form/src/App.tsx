@@ -269,8 +269,16 @@ function ContinuarCadastro({ acesso, aoCarregar }: {
   acesso: Acesso | null;
   aoCarregar: (c: CadastroSalvo, a: Acesso) => void;
 }) {
-  const [protocolo, setProtocolo] = useState('');
-  const [email, setEmail] = useState('');
+  // A área de acesso (/acesso/) deixa protocolo e e-mail aqui para o responsável só clicar em carregar.
+  const [vindoDaArea] = useState<Partial<Acesso>>(() => {
+    try {
+      const v = JSON.parse(sessionStorage.getItem('rede:editar') || '{}') as Partial<Acesso>;
+      sessionStorage.removeItem('rede:editar');
+      return v;
+    } catch { return {}; }
+  });
+  const [protocolo, setProtocolo] = useState(vindoDaArea.protocolo || '');
+  const [email, setEmail] = useState(vindoDaArea.email || '');
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -337,16 +345,22 @@ function AvisoLGPD() {
         nº 13.709/2018). Os dados de contato da entidade (razão social, nome
         fantasia, município, tipo de entidade e canais de contato institucionais)
         serão exibidos publicamente no site da Rede para fins de consulta. CPFs e
-        e-mails individuais não são exibidos no painel público. Para exercer
+        e-mails individuais não são exibidos no painel público. Depois que a
+        entidade for aprovada pelo IDR-Paraná, o CPF e o nome do responsável e de
+        cada técnico informado são usados para criar o acesso de cada um à área
+        da Rede e, como usuário externo, ao DGP-Comando (somente dados públicos);
+        quem sair da equipe perde esse acesso. Para exercer
         direitos de acesso, correção ou eliminação, contate a coordenação da rede
         pelo canal institucional informado no momento do cadastro.
       </p>
       <label>
         <input type="checkbox" {...register('consentimento_lgpd')} />
         <span>
-          Li, compreendi e concordo com o tratamento dos dados informados e
+          Li, compreendi e concordo com o tratamento dos dados informados,
+          inclusive a criação dos acessos da equipe técnica após a aprovação, e
           autorizo a exibição dos dados de contato da entidade no site da Rede
-          para consulta pública.
+          para consulta pública. Declaro que informei os técnicos listados sobre
+          esse uso dos seus dados.
         </span>
       </label>
       {errors.consentimento_lgpd && <div className="erro-msg">{errors.consentimento_lgpd.message as string}</div>}

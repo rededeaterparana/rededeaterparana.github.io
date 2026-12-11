@@ -76,3 +76,9 @@ Desktop.ini
 *.bak
 *.tmp
 *~
+
+# Matrículas dos administradores da Rede (logins do DataGeo)
+supabase/*.local.sql
+
+# Dependências dos scripts (bun)
+scripts/node_modules/

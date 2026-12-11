@@ -27,6 +27,7 @@ jobs:
           cache-dependency-path: |
             form/package-lock.json
             painel/package-lock.json
+            acesso/package-lock.json
 
       # ─── form/ ──────────────────────────────────────────────────────
       - name: Instalar dependências (form)
@@ -35,8 +36,8 @@ jobs:
 
       - name: Build form
         working-directory: form
+        # A API é a Edge Function "rede" (URL pública, no código: src/lib/api.ts).
         env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
           VITE_RECAPTCHA_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_SITE_KEY }}
           BASE_URL: /form/
         run: npm run build
@@ -49,8 +50,19 @@ jobs:
       - name: Build painel
         working-directory: painel
         env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL }}
           BASE_URL: /painel/
+        run: npm run build
+
+      # ─── acesso/ (login da Rede e painel da DEPLAN) ─────────────────
+      - name: Instalar dependências (acesso)
+        working-directory: acesso
+        run: npm ci
+
+      - name: Build acesso
+        working-directory: acesso
+        env:
+          VITE_RECAPTCHA_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_SITE_KEY }}
+          BASE_URL: /acesso/
         run: npm run build
 
       # ─── Monta site estático combinado ─────────────────────────────
@@ -58,9 +70,10 @@ jobs:
       # visual (landing/identidades/marcas) vivem em landing/ no repositório.
       - name: Montar diretório do Pages
         run: |
-          mkdir -p site/form site/painel
+          mkdir -p site/form site/painel site/acesso
           cp -r form/dist/* site/form/
           cp -r painel/dist/* site/painel/
+          cp -r acesso/dist/* site/acesso/
           cp .github/og-image.png site/og-image.png
           cp landing/*.html landing/*.css site/
           cp -r landing/identidades site/identidades

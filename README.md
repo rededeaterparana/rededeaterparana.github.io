@@ -10,10 +10,14 @@ Rural (ATER) que aderirem à rede, com painel de visualização agregada.
 | `landing/` | Landing page e página de legislação (HTML estático + `rede.css` compartilhado) | GitHub Pages |
 | `form/` | SPA pública do formulário de adesão (Vite + React + TS + Zod) | GitHub Pages |
 | `painel/` | Painel de visualização (Vite + React + TS + Recharts) | GitHub Pages |
-| `apps-script/` | Backend Google Apps Script (doPost grava em Sheets/Drive, doGet retorna agregado) | script.google.com |
+| `acesso/` | Área de acesso: login por CPF (entidades) ou matrícula (DEPLAN), equipe e senhas, painel de aprovação da DEPLAN | GitHub Pages |
+| `supabase/` | Banco (schema `rede`) e Edge Function `rede`, no projeto Supabase dos Arranjos Regionais | Supabase |
+| `apps-script/` | Só a ponte (`Ponte.gs`): reCAPTCHA e anexos no Drive. A planilha ficou congelada como backup | script.google.com |
 
-Banco de dados: Google Sheets privada. Anexos: pasta privada no Google Drive.
-Tudo acessado pelo Apps Script (deploy "Execute as: me, anyone has access").
+Banco de dados: Supabase (projeto dos Arranjos, schema `rede`, fora da Data API), desde 2026-12-11.
+Anexos: pasta privada no Google Drive, gravados pela ponte do Apps Script.
+Login: Auth do DGP-Comando (c2-parana); a mesma senha vale na Rede e no DGP-Comando.
+Detalhes, fluxo de aprovação e operação: `docs/login-rede.md`.
 
 ## Por que esta arquitetura
 

@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL as string;
+const API_URL = (import.meta.env.VITE_API_URL as string) || 'https://cviaqajhzdvvykbdimyr.supabase.co/functions/v1/rede';
 
 export interface MunicipioAtuacao {
   codigo_ibge: string;

@@ -8,6 +8,8 @@
 function doPost(e) {
   try {
     var corpo = parseCorpo(e);
+    // Chamada servidor a servidor da Edge Function "rede" (Ponte.gs): não passa pela origem.
+    if (corpo.acao === 'ponte') return ponte(corpo);
     var ipHash = hashIP(corpo._ip || '');
 
     // 1. Origem
@@ -19,6 +21,11 @@ function doPost(e) {
     if (corpo.website_url) {
       registrarLogSeguro(ipHash, corpo.origin, 'honeypot', '', '');
       return resposta(400, { erro: 'requisição inválida' });
+    }
+
+    // Depois da virada para o Supabase, a planilha fica congelada (backup).
+    if (migradoParaSupabase()) {
+      return resposta(410, { erro: 'O sistema foi atualizado. Recarregue a página (Ctrl+F5) e tente de novo.' });
     }
 
     if (corpo.acao === 'carregar') return carregarCadastro(corpo, ipHash);
