@@ -341,7 +341,7 @@ function AvisoLGPD() {
       <p style={{ margin: '8px 0' }}>
         Os dados informados serão utilizados exclusivamente para a gestão da
         Rede Paranaense de Assistência Técnica e Extensão Rural, no âmbito da
-        Política Estadual de ATER (Lei Estadual nº 14.447/2012) e da Política
+        Política Estadual de ATER (Lei Estadual nº 17.447/2012) e da Política
         Nacional de ATER (Lei nº 12.188/2010), em conformidade com a LGPD (Lei
         nº 13.709/2018). Os dados de contato da entidade (razão social, nome
         fantasia, município, tipo de entidade e canais de contato institucionais)
